@@ -29,6 +29,9 @@ import {
 } from '../services/firebaseAuthService';
 import { ValidationError } from '../services/clientesService';
 import { formatFirestoreDate } from '../utils/formatters';
+import { validarForcaSenha } from '../utils/passwordStrength';
+import { PasswordInput } from './PasswordInput';
+import { PasswordStrengthIndicator } from './PasswordStrengthIndicator';
 
 interface AdminGestoresSectionProps {
   gestores: GestorSistema[];
@@ -158,6 +161,16 @@ export function AdminGestoresSection({
   const handleCriarGestor = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErro(null);
+
+    const forcaSenha = validarForcaSenha(senhaPadrao);
+    if (!forcaSenha.valida) {
+      setErro(
+        forcaSenha.mensagemErro ??
+          'A senha padrão inicial deve conter no mínimo 8 caracteres, números e símbolos.'
+      );
+      return;
+    }
+
     setSalvando(true);
     try {
       const criado = await criarGestorSistema({
@@ -371,13 +384,17 @@ export function AdminGestoresSection({
                 Senha padrão inicial *
               </span>
               <div className="flex gap-2">
-                <input
-                  type="text"
-                  required
-                  value={senhaPadrao}
-                  onChange={(e) => setSenhaPadrao(e.target.value)}
-                  className="flex-1 min-w-0 px-3.5 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
-                />
+                <div className="flex-1 min-w-0">
+                  <PasswordInput
+                    defaultVisible
+                    required
+                    minLength={8}
+                    value={senhaPadrao}
+                    onChange={(e) => setSenhaPadrao(e.target.value)}
+                    placeholder="Mín. 8 chars, nº e símbolo"
+                    className="w-full px-3.5 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={() => handleGerarAleatorio()}
@@ -390,6 +407,11 @@ export function AdminGestoresSection({
               </div>
             </label>
           </div>
+
+          <PasswordStrengthIndicator
+            senha={senhaPadrao}
+            labelPrefix="Força da senha padrão inicial"
+          />
 
           <div className="space-y-2.5">
             <p className="text-xs font-semibold text-slate-700">

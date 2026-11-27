@@ -28,6 +28,7 @@ import {
   isValidCpfCnpjFormat,
   onlyDigits,
 } from '../utils/formatters';
+import { validarForcaSenha } from '../utils/passwordStrength';
 
 export type DiretrizPermissao =
   | 'crm_kanban'
@@ -177,12 +178,16 @@ export function gerarCredenciaisAleatoriasGestor(nomeBase = ''): {
   const sufixo = Math.floor(1000 + Math.random() * 9000);
   const usuario = slug ? `${slug}.${sufixo}` : `gestor.vtx.${sufixo}`;
 
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-  const specials = '@#$!';
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz';
+  const digits = '23456789';
+  const chars = `${letters}${digits}`;
+  const specials = '@#$!%&';
   let senha = 'Vtx';
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 4; i += 1) {
     senha += chars[Math.floor(Math.random() * chars.length)];
   }
+  senha += digits[Math.floor(Math.random() * digits.length)];
+  senha += digits[Math.floor(Math.random() * digits.length)];
   senha += specials[Math.floor(Math.random() * specials.length)];
 
   return { usuario, senha };
@@ -223,8 +228,12 @@ export async function criarGestorSistema(
   if (nomeExibicao.length < 2) {
     throw new ValidationError('Informe o nome ou cargo do gestor.');
   }
-  if (senhaPadrao.length < 6) {
-    throw new ValidationError('A senha padrão inicial deve ter no mínimo 6 caracteres.');
+  const forcaSenha = validarForcaSenha(senhaPadrao);
+  if (!forcaSenha.valida) {
+    throw new ValidationError(
+      forcaSenha.mensagemErro ??
+        'A senha padrão inicial deve ter no mínimo 8 caracteres, números e símbolos.'
+    );
   }
   if (permissoesUnicas.length === 0) {
     throw new ValidationError(
@@ -484,8 +493,12 @@ export async function concluirPrimeiroLoginGestor(
   if (onlyDigits(telefone).length < 10) {
     throw new ValidationError('Informe um telefone ou WhatsApp válido com DDD.');
   }
-  if (novaSenha.length < 6) {
-    throw new ValidationError('A nova senha deve ter no mínimo 6 caracteres.');
+  const forcaNovaSenha = validarForcaSenha(novaSenha);
+  if (!forcaNovaSenha.valida) {
+    throw new ValidationError(
+      forcaNovaSenha.mensagemErro ??
+        'A nova senha deve ter no mínimo 8 caracteres, números e símbolos.'
+    );
   }
   if (novaSenha === input.senhaAtual.trim()) {
     throw new ValidationError(

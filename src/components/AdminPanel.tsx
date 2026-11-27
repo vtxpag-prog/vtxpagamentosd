@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
+import { auth } from '../firebase';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -103,6 +104,7 @@ import {
   formatPhoneBR,
   onlyDigits,
 } from '../utils/formatters';
+import { validarForcaSenha } from '../utils/passwordStrength';
 import {
   loginAdminComGoogle,
   logoutFirebaseAuth,
@@ -132,7 +134,6 @@ import {
 } from './AdminPartnerBulkModals';
 import { AdminPartnerSettingsSection } from './AdminPartnerSettingsSection';
 import { AdminApiErrorsMonitor } from './AdminApiErrorsMonitor';
-import { AdminDailyPaymentsDashboard } from './AdminDailyPaymentsDashboard';
 import { AdminPushNotificationsSection } from './AdminPushNotificationsSection';
 import { AdminWebhooksMonitor } from './AdminWebhooksMonitor';
 import { BrandLogo } from './BrandLogo';
@@ -142,7 +143,10 @@ import {
   PERIODO_DASHBOARD_OPTIONS,
   type PeriodoDashboard,
 } from './Dashboard';
+import { DashboardCharts } from './DashboardCharts';
 import { PartnerLogoBadge } from './PartnerLogoBadge';
+import { PasswordInput } from './PasswordInput';
+import { PasswordStrengthIndicator } from './PasswordStrengthIndicator';
 import { PushNotificationsWidget } from './PushNotificationsWidget';
 
 interface AdminPanelProps {
@@ -402,6 +406,19 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
     };
 
     try {
+      let roleAtiva = firebaseAdminRole;
+      if (!roleAtiva && auth.currentUser) {
+        roleAtiva = await resolverPapelAdminFirebase(auth.currentUser).catch(() => null);
+      }
+
+      const hasFirebaseAdmin = Boolean(auth.currentUser && roleAtiva && roleAtiva.ativo);
+      const isFirebaseMaster = Boolean(hasFirebaseAdmin && roleAtiva?.role === 'master');
+      const canFirebasePerm = (perm: DiretrizPermissao): boolean =>
+        Boolean(
+          hasFirebaseAdmin &&
+            (isFirebaseMaster || roleAtiva?.diretrizes_permissoes.includes(perm))
+        );
+
       await Promise.all([
         safeFetch(() => ensureInitialParceiros(), []),
         safeFetch(() => ensureDefaultPlanosPontos(), []),
@@ -424,22 +441,42 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
       ] = await Promise.all([
         listarParceirosPaginado({ pageSize: 200 }),
         listarTaxasPersonalizadasPaginado({ pageSize: 200 }),
-        safeFetch(() => listarClientesPaginado({ pageSize: 200 }), {
-          items: [],
-          nextCursor: null,
-          hasMore: false,
-        }),
+        canFirebasePerm('clientes')
+          ? safeFetch(() => listarClientesPaginado({ pageSize: 200 }), {
+              items: [],
+              nextCursor: null,
+              hasMore: false,
+            })
+          : Promise.resolve({
+              items: [] as ClientePagador[],
+              nextCursor: null,
+              hasMore: false,
+            }),
         listarTransacoesPaginado({ pageSize: 250 }),
         listarTodosPlanosPontos(),
         safeFetch(() => ensureConfiguracaoSistema(), fallbackConfig),
-        safeFetch(() => listarMensagensContato(), []),
-        safeFetch(() => listarCrmEmpresas(), []),
-        safeFetch(() => listarCrmLeads(), []),
-        safeFetch(() => listarGestoresSistema(), []),
-        safeFetch(() => listarAuditLogs(200), []),
-        safeFetch(() => listarRegrasAlertasParceiros(), []),
+        canFirebasePerm('mensagens')
+          ? safeFetch(() => listarMensagensContato(), [])
+          : Promise.resolve([] as MensagemContato[]),
+        canFirebasePerm('crm_kanban')
+          ? safeFetch(() => listarCrmEmpresas(), [])
+          : Promise.resolve([] as CrmEmpresa[]),
+        canFirebasePerm('crm_kanban')
+          ? safeFetch(() => listarCrmLeads(), [])
+          : Promise.resolve([] as CrmLead[]),
+        isFirebaseMaster
+          ? safeFetch(() => listarGestoresSistema(), [])
+          : Promise.resolve([] as GestorSistema[]),
+        hasFirebaseAdmin
+          ? safeFetch(() => listarAuditLogs(200), [])
+          : Promise.resolve([] as AuditLogEntry[]),
+        hasFirebaseAdmin
+          ? safeFetch(() => listarRegrasAlertasParceiros(), [])
+          : Promise.resolve([] as RegraAlertaParceiro[]),
         listarAlertasCriticosParceiros(),
-        safeFetch(() => listarComunicadosParceiros(20), []),
+        canFirebasePerm('parceiros')
+          ? safeFetch(() => listarComunicadosParceiros(20), [])
+          : Promise.resolve([] as ComunicadoGrupoParceiros[]),
       ]);
 
       setParceirosBase(parceirosPage.items);
@@ -480,7 +517,7 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
         setSenhaPadraoAtiva(config.senha_padrao_ativa);
       }
 
-      if (firebaseAdminRole) {
+      if (canFirebasePerm('parceiros')) {
         sincronizarTaxasPersonalizadasFaltantes(parceirosPage.items)
           .then(async (qtdSync) => {
             if (qtdSync > 0) {
@@ -493,21 +530,23 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
           .catch(() => undefined);
       }
 
-      try {
-        const avaliacao = await avaliarAlertasCriticosParceiros({
-          parceiros: parceirosPage.items,
-          transacoes: transacoesPage.items,
-          regras: listaRegrasAlertas,
-          alertasExistentes: listaAlertasCriticos,
-          emailPadraoAdmin: config.email_contato || EMAIL_ATENDIMENTO_VORTEX,
-          adminApiToken: webhookAdminToken,
-        });
-        if (avaliacao.novosAlertas.length > 0 || avaliacao.atualizados > 0) {
-          const alertasAtualizados = await listarAlertasCriticosParceiros();
-          setAlertasCriticos(alertasAtualizados);
+      if (hasFirebaseAdmin) {
+        try {
+          const avaliacao = await avaliarAlertasCriticosParceiros({
+            parceiros: parceirosPage.items,
+            transacoes: transacoesPage.items,
+            regras: listaRegrasAlertas,
+            alertasExistentes: listaAlertasCriticos,
+            emailPadraoAdmin: config.email_contato || EMAIL_ATENDIMENTO_VORTEX,
+            adminApiToken: webhookAdminToken,
+          });
+          if (avaliacao.novosAlertas.length > 0 || avaliacao.atualizados > 0) {
+            const alertasAtualizados = await listarAlertasCriticosParceiros();
+            setAlertasCriticos(alertasAtualizados);
+          }
+        } catch {
+          // Falha silenciosa na avaliação em segundo plano para não bloquear o carregamento principal
         }
-      } catch {
-        // Falha silenciosa na avaliação em segundo plano para não bloquear o carregamento principal
       }
     } catch {
       setErroPainel(
@@ -536,7 +575,7 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
   };
 
   const handleCarregarMaisClientes = async () => {
-    if (!clientesCursor || carregandoMaisClientes) return;
+    if (!clientesCursor || carregandoMaisClientes || !auth.currentUser) return;
     setCarregandoMaisClientes(true);
     try {
       const page = await listarClientesPaginado({
@@ -798,6 +837,15 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
     e.preventDefault();
     if (!gestorAtivo) return;
     setOnbErro(null);
+
+    const forcaSenha = validarForcaSenha(onbNovaSenha);
+    if (!forcaSenha.valida) {
+      setOnbErro(
+        forcaSenha.mensagemErro ??
+          'A nova senha deve conter no mínimo 8 caracteres, números e símbolos.'
+      );
+      return;
+    }
 
     if (onbNovaSenha.trim() !== onbConfirmarSenha.trim()) {
       setOnbErro('A confirmação da nova senha não confere.');
@@ -1405,13 +1453,12 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
                   <span className="text-xs font-semibold text-slate-700">
                     Nova senha pessoal *
                   </span>
-                  <input
-                    type="password"
+                  <PasswordInput
                     required
-                    minLength={6}
+                    minLength={8}
                     value={onbNovaSenha}
                     onChange={(e) => setOnbNovaSenha(e.target.value)}
-                    placeholder="Mínimo 6 caracteres"
+                    placeholder="Mín. 8 chars, nº e símbolo"
                     className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
                   />
                 </label>
@@ -1420,10 +1467,9 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
                   <span className="text-xs font-semibold text-slate-700">
                     Confirmar nova senha *
                   </span>
-                  <input
-                    type="password"
+                  <PasswordInput
                     required
-                    minLength={6}
+                    minLength={8}
                     value={onbConfirmarSenha}
                     onChange={(e) => setOnbConfirmarSenha(e.target.value)}
                     placeholder="Repita a nova senha"
@@ -1431,6 +1477,11 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
                   />
                 </label>
               </div>
+
+              <PasswordStrengthIndicator
+                senha={onbNovaSenha}
+                labelPrefix="Requisitos da nova senha pessoal"
+              />
 
               <button
                 type="submit"
@@ -1558,8 +1609,7 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
 
               <label className="block space-y-1.5">
                 <span className="text-xs font-semibold text-slate-700">Senha *</span>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   value={loginSenha}
                   onChange={(e) => setLoginSenha(e.target.value)}
@@ -1958,12 +2008,10 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
               tempoRealConectado={tempoRealConectado}
               ultimaAtualizacaoRealtime={ultimaAtualizacaoRealtime}
               dailyPaymentsSection={
-                <AdminDailyPaymentsDashboard
-                  transacoes={transacoes}
+                <DashboardCharts
                   periodo={periodoDashboard}
                   onPeriodoChange={setPeriodoDashboard}
                   showPeriodoSelector={false}
-                  carregando={carregando}
                   onOpenTransacoes={(forma) => {
                     setFiltroForma(forma);
                     setSecaoAtiva('transacoes');
@@ -2019,13 +2067,11 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
                   </div>
                 </div>
 
-                <AdminDailyPaymentsDashboard
-                  transacoes={transacoes}
+                <DashboardCharts
                   periodo={periodoDashboard}
                   onPeriodoChange={setPeriodoDashboard}
                   showPeriodoSelector
                   showDailyTable
-                  carregando={carregando}
                   onOpenTransacoes={(forma) => {
                     setFiltroForma(forma);
                     setSecaoAtiva('transacoes');
@@ -3251,14 +3297,12 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
                 </div>
               </div>
 
-              <AdminDailyPaymentsDashboard
-                transacoes={transacoes}
+              <DashboardCharts
                 periodo={periodoRelatorio}
                 onPeriodoChange={(next) =>
                   setPeriodoRelatorio(next === '90d' ? '30d' : next)
                 }
                 showPeriodoSelector={false}
-                carregando={carregando}
                 onOpenTransacoes={(forma) => {
                   setFiltroForma(forma);
                   setSecaoAtiva('transacoes');

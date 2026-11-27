@@ -24,6 +24,7 @@ import {
 import { ValidationError } from '../services/clientesService';
 import type { PlanoPontos } from '../services/pagamentosService';
 import { formatCpfCnpj } from '../utils/formatters';
+import { PasswordInput } from './PasswordInput';
 
 interface AdminSettingsSectionProps {
   config: ConfiguracaoSistema;
@@ -253,8 +254,7 @@ export function AdminSystemSettingsSection({
 
           <label className="block space-y-1">
             <span className="text-xs font-semibold text-slate-700">Senha atual *</span>
-            <input
-              type="password"
+            <PasswordInput
               required
               value={senhaAtual}
               onChange={(e) => setSenhaAtual(e.target.value)}
@@ -266,8 +266,7 @@ export function AdminSystemSettingsSection({
             <span className="text-xs font-semibold text-slate-700">
               Nova senha (mín. 6 caracteres) *
             </span>
-            <input
-              type="password"
+            <PasswordInput
               required
               value={novaSenha}
               onChange={(e) => setNovaSenha(e.target.value)}
@@ -279,8 +278,7 @@ export function AdminSystemSettingsSection({
             <span className="text-xs font-semibold text-slate-700">
               Confirmar nova senha *
             </span>
-            <input
-              type="password"
+            <PasswordInput
               required
               value={confirmaSenha}
               onChange={(e) => setConfirmaSenha(e.target.value)}

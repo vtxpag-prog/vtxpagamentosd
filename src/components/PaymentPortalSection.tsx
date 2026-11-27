@@ -40,11 +40,12 @@ import {
   type PlanoPontos,
   type Transacao,
 } from '../services/pagamentosService';
-import { listarCrmEmpresas, type CrmEmpresa } from '../services/crmService';
+import type { CrmEmpresa } from '../services/crmService';
 import { formatFirestoreDate } from '../utils/formatters';
 import { downloadReceiptPdf } from '../utils/receiptPdf';
 import { ClientSmartAlertsSection } from './ClientSmartAlertsSection';
 import { PartnerLogoBadge } from './PartnerLogoBadge';
+import { PasswordInput } from './PasswordInput';
 import { PixQrCode } from './PixQrCode';
 import { VtxLoyaltyCard } from './VtxLoyaltyCard';
 
@@ -79,7 +80,7 @@ export function PaymentPortalSection({
   // Dados carregados do Firestore
   const [planos, setPlanos] = useState<PlanoPontos[]>([]);
   const [parceirosSugestao, setParceirosSugestao] = useState<ParceiroRecebedor[]>([]);
-  const [crmEmpresas, setCrmEmpresas] = useState<CrmEmpresa[]>([]);
+  const [crmEmpresas] = useState<CrmEmpresa[]>([]);
   const [historico, setHistorico] = useState<Transacao[]>([]);
   const [carregandoDados, setCarregandoDados] = useState(true);
 
@@ -131,12 +132,11 @@ export function PaymentPortalSection({
     async function loadPortalData() {
       setCarregandoDados(true);
       try {
-        const [loadedPlanos, loadedParceiros, loadedHistorico, loadedEmpresas] =
+        const [loadedPlanos, loadedParceiros, loadedHistorico] =
           await Promise.all([
             ensureDefaultPlanosPontos(),
             ensureInitialParceiros(),
             listarTransacoesDoCliente(cliente.codigo_usuario),
-            listarCrmEmpresas().catch(() => [] as CrmEmpresa[]),
           ]);
         if (!mounted) return;
         setPlanos(loadedPlanos);
@@ -145,7 +145,6 @@ export function PaymentPortalSection({
         }
         setParceirosSugestao(loadedParceiros);
         setHistorico(loadedHistorico);
-        setCrmEmpresas(loadedEmpresas);
       } finally {
         if (mounted) setCarregandoDados(false);
       }
@@ -734,14 +733,15 @@ export function PaymentPortalSection({
 
             <label className="block space-y-1.5">
               <span className="text-xs font-semibold text-slate-700">CVV *</span>
-              <input
-                type="password"
+              <PasswordInput
                 inputMode="numeric"
                 maxLength={4}
                 required
                 value={cartaoCvv}
                 onChange={(e) => setCartaoCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 placeholder="123"
+                toggleShowLabel="Mostrar CVV"
+                toggleHideLabel="Ocultar CVV"
                 className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
               />
             </label>
