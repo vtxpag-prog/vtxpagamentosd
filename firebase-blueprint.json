@@ -1,0 +1,1656 @@
+{
+  "entities": {
+    "ClientePagador": {
+      "title": "ClientePagador",
+      "description": "Cliente pagador cadastrado uma única vez com código permanente VTX-000001.",
+      "type": "object",
+      "properties": {
+        "codigo_usuario": {
+          "type": "string",
+          "description": "Código único incremental no formato VTX-000001.",
+          "pattern": "^VTX-[0-9]{6}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "nome": {
+          "type": "string",
+          "description": "Nome completo ou razão social do cliente pagador.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "cpf_cnpj": {
+          "type": "string",
+          "description": "CPF ou CNPJ formatado do cliente pagador.",
+          "minLength": 11,
+          "maxLength": 18
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Endereço de e-mail do cliente pagador.",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "telefone": {
+          "type": "string",
+          "description": "Telefone ou WhatsApp de contato do cliente.",
+          "minLength": 10,
+          "maxLength": 20
+        },
+        "data_cadastro": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de servidor da criação do cadastro."
+        },
+        "ultimo_acesso": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de servidor do último acesso pelo código VTX."
+        },
+        "codigo_parceiro_indicador": {
+          "type": "string",
+          "description": "Código opcional do parceiro indicador (PARC-0001) que identifica a origem do cliente para aplicação de taxas Vortex e programa personalizado.",
+          "pattern": "^(|PARC-[0-9]{4})$",
+          "maxLength": 9
+        }
+      },
+      "required": [
+        "codigo_usuario",
+        "nome",
+        "cpf_cnpj",
+        "email",
+        "telefone",
+        "data_cadastro",
+        "ultimo_acesso"
+      ]
+    },
+    "ContadorSequencial": {
+      "title": "ContadorSequencial",
+      "description": "Contador atômico para geração incremental de códigos sequenciais.",
+      "type": "object",
+      "properties": {
+        "ultimo_numero": {
+          "type": "integer",
+          "description": "Último número inteiro sequencial atribuído."
+        },
+        "atualizado_em": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de servidor da última atualização do contador."
+        }
+      },
+      "required": ["ultimo_numero", "atualizado_em"]
+    },
+    "PlanoPontos": {
+      "title": "PlanoPontos",
+      "description": "Pacote de pontos VTXMais disponível para aquisição.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "quantidade_pontos": {
+          "type": "integer",
+          "description": "Quantidade base de pontos do pacote."
+        },
+        "valor": {
+          "type": "number",
+          "description": "Valor em reais do pacote."
+        },
+        "bonus": {
+          "type": "integer",
+          "description": "Pontos bônus adicionais concedidos no pacote."
+        },
+        "ativo": {
+          "type": "boolean",
+          "description": "Indica se o pacote está disponível no portal."
+        }
+      },
+      "required": ["id", "quantidade_pontos", "valor", "bonus", "ativo"]
+    },
+    "ParceiroRecebedor": {
+      "title": "ParceiroRecebedor",
+      "description": "Empresa parceira recebedora habilitada na Vortex Pagamentos.",
+      "type": "object",
+      "properties": {
+        "codigo_parceiro": {
+          "type": "string",
+          "pattern": "^PARC-[0-9]{4}$",
+          "minLength": 9,
+          "maxLength": 9
+        },
+        "razao_social": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "cnpj": {
+          "type": "string",
+          "minLength": 14,
+          "maxLength": 18
+        },
+        "contato": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "taxa_credito": {
+          "type": "number"
+        },
+        "taxa_debito": {
+          "type": "number"
+        },
+        "taxa_pix": {
+          "type": "number"
+        },
+        "ativo": {
+          "type": "boolean"
+        },
+        "data_cadastro": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "logo_url": {
+          "type": "string",
+          "description": "Logo personalizado (HTTPS ou Data URI raster seguro) para o programa de pontos do parceiro.",
+          "maxLength": 45000
+        },
+        "taxa_conversao_pontos": {
+          "type": "number",
+          "description": "Taxa de conversão personalizada de pontos VTXMais por R$ 1,00 (padrão 1)."
+        },
+        "nome_programa_pontos": {
+          "type": "string",
+          "description": "Nome ou título personalizado do programa de pontos do parceiro.",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "codigo_parceiro",
+        "razao_social",
+        "cnpj",
+        "contato",
+        "email",
+        "taxa_credito",
+        "taxa_debito",
+        "taxa_pix",
+        "ativo",
+        "data_cadastro"
+      ]
+    },
+    "Transacao": {
+      "title": "Transacao",
+      "description": "Registro de pagamento de produto/serviço ou compra de pontos VTXMais.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^TRX-[0-9]{6}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "codigo_usuario": {
+          "type": "string",
+          "pattern": "^VTX-[0-9]{6}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "codigo_parceiro": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "nome_parceiro": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "valor": {
+          "type": "number"
+        },
+        "taxa_aplicada": {
+          "type": "number"
+        },
+        "valor_final": {
+          "type": "number"
+        },
+        "forma_pagamento": {
+          "type": "string",
+          "enum": ["pix", "debito", "credito"]
+        },
+        "parcelas": {
+          "type": "integer"
+        },
+        "finalidade": {
+          "type": "string",
+          "enum": ["pagamento_produto", "compra_pontos"]
+        },
+        "pontos_comprados": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pendente", "aprovada", "cancelada"]
+        },
+        "data": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "comprovante_url": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "codigo_autorizacao": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "id",
+        "codigo_usuario",
+        "codigo_parceiro",
+        "nome_parceiro",
+        "valor",
+        "taxa_aplicada",
+        "valor_final",
+        "forma_pagamento",
+        "parcelas",
+        "finalidade",
+        "pontos_comprados",
+        "status",
+        "data",
+        "comprovante_url",
+        "codigo_autorizacao"
+      ]
+    },
+    "ConfiguracaoSistema": {
+      "title": "ConfiguracaoSistema",
+      "description": "Parâmetros institucionais e credenciais de acesso administrativo.",
+      "type": "object",
+      "properties": {
+        "admin_usuario": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 60
+        },
+        "admin_senha": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128
+        },
+        "senha_padrao_ativa": {
+          "type": "boolean"
+        },
+        "nome_empresa": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "cnpj": {
+          "type": "string",
+          "minLength": 14,
+          "maxLength": 18
+        },
+        "email_contato": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "atualizado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "admin_usuario",
+        "admin_senha",
+        "senha_padrao_ativa",
+        "nome_empresa",
+        "cnpj",
+        "email_contato",
+        "atualizado_em"
+      ]
+    },
+    "MensagemContato": {
+      "title": "MensagemContato",
+      "description": "Mensagens enviadas pelo formulário de Atendimento e Parcerias encaminhadas para vtxpag@gmail.com.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 4,
+          "maxLength": 64
+        },
+        "nome": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "telefone": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 20
+        },
+        "mensagem": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 2000
+        },
+        "destinatario": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "data_envio": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "nome",
+        "email",
+        "telefone",
+        "mensagem",
+        "destinatario",
+        "data_envio"
+      ]
+    },
+    "GestorSistema": {
+      "title": "GestorSistema",
+      "description": "Usuário gerencial criado pelo Master Admin com diretrizes restritas e onboarding obrigatório no 1º login.",
+      "type": "object",
+      "properties": {
+        "usuario": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9._\\-]+$",
+          "minLength": 3,
+          "maxLength": 60
+        },
+        "nome_exibicao": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "senha_hash": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128
+        },
+        "primeiro_login_pendente": {
+          "type": "boolean"
+        },
+        "ativo": {
+          "type": "boolean"
+        },
+        "diretrizes_permissoes": {
+          "type": "array",
+          "description": "Lista de módulos autorizados pelo Master Admin."
+        },
+        "diretrizes_texto": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "cpf": {
+          "type": "string",
+          "maxLength": 18
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "telefone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "criado_por": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 60
+        },
+        "criado_em": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "ultimo_acesso": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "usuario",
+        "nome_exibicao",
+        "senha_hash",
+        "primeiro_login_pendente",
+        "ativo",
+        "diretrizes_permissoes",
+        "diretrizes_texto",
+        "cpf",
+        "email",
+        "telefone",
+        "criado_por",
+        "criado_em",
+        "ultimo_acesso"
+      ]
+    },
+    "CrmEmpresa": {
+      "title": "CrmEmpresa",
+      "description": "Empresa cliente cadastrada no CRM interno comercial da Vórtex.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^EMP-[0-9]{4}$",
+          "minLength": 8,
+          "maxLength": 8
+        },
+        "razao_social": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "cnpj": {
+          "type": "string",
+          "maxLength": 18
+        },
+        "segmento": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "responsavel_comercial": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "telefone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "cidade_uf": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "observacoes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "ativo": {
+          "type": "boolean"
+        },
+        "criado_por": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 60
+        },
+        "criado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "razao_social",
+        "cnpj",
+        "segmento",
+        "responsavel_comercial",
+        "telefone",
+        "email",
+        "cidade_uf",
+        "observacoes",
+        "ativo",
+        "criado_por",
+        "criado_em"
+      ]
+    },
+    "CrmLead": {
+      "title": "CrmLead",
+      "description": "Cliente ou lead vinculado a uma empresa cliente no CRM interno, acompanhado via Kanban.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^LEAD-[0-9]{4}$",
+          "minLength": 9,
+          "maxLength": 9
+        },
+        "empresa_id": {
+          "type": "string",
+          "pattern": "^EMP-[0-9]{4}$",
+          "minLength": 8,
+          "maxLength": 8
+        },
+        "empresa_nome": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "nome_cliente": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "cpf_cnpj": {
+          "type": "string",
+          "maxLength": 18
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "telefone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "origem": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "valor_estimado": {
+          "type": "number"
+        },
+        "etapa_kanban": {
+          "type": "string",
+          "enum": [
+            "novo_lead",
+            "qualificacao",
+            "proposta_enviada",
+            "negociacao",
+            "fechado_ganho",
+            "perdido"
+          ]
+        },
+        "responsavel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "proximo_contato": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "notas": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "criado_em": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "atualizado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "empresa_id",
+        "empresa_nome",
+        "nome_cliente",
+        "cpf_cnpj",
+        "email",
+        "telefone",
+        "origem",
+        "valor_estimado",
+        "etapa_kanban",
+        "responsavel",
+        "proximo_contato",
+        "notas",
+        "criado_em",
+        "atualizado_em"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Registro imutável de auditoria para ações administrativas e operacionais no sistema.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "acao": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 60
+        },
+        "categoria": {
+          "type": "string",
+          "enum": [
+            "parceiros",
+            "transacoes",
+            "pacotes",
+            "configuracoes",
+            "gestores",
+            "crm",
+            "autenticacao"
+          ]
+        },
+        "entidade": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "entidade_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ator_usuario": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "ator_perfil": {
+          "type": "string",
+          "enum": ["master", "gestor", "sistema"]
+        },
+        "descricao": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
+        },
+        "detalhes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "criado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "acao",
+        "categoria",
+        "entidade",
+        "entidade_id",
+        "ator_usuario",
+        "ator_perfil",
+        "descricao",
+        "detalhes",
+        "criado_em"
+      ]
+    },
+    "FcmDispositivoToken": {
+      "title": "FcmDispositivoToken",
+      "description": "Token ou assinatura Firebase Cloud Messaging de clientes VTX e administradores para alertas push.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 6,
+          "maxLength": 64
+        },
+        "token": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 512
+        },
+        "alvo_tipo": {
+          "type": "string",
+          "enum": ["cliente", "admin"]
+        },
+        "codigo_usuario": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "perfil": {
+          "type": "string",
+          "enum": ["cliente", "master", "gestor"]
+        },
+        "canal": {
+          "type": "string",
+          "enum": ["fcm", "web_push_sw"]
+        },
+        "dispositivo": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "ativo": {
+          "type": "boolean"
+        },
+        "criado_em": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "atualizado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "token",
+        "alvo_tipo",
+        "codigo_usuario",
+        "perfil",
+        "canal",
+        "dispositivo",
+        "ativo",
+        "criado_em",
+        "atualizado_em"
+      ]
+    },
+    "NotificacaoPush": {
+      "title": "NotificacaoPush",
+      "description": "Notificação push persistida para clientes (pontos VTXMais acumulados) e administradores (pagamentos recebidos).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "alvo_tipo": {
+          "type": "string",
+          "enum": ["cliente", "admin"]
+        },
+        "codigo_usuario": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "tipo": {
+          "type": "string",
+          "enum": [
+            "pontos_vtxmais",
+            "pagamento_recebido",
+            "alerta_critico_parceiro",
+            "comunicado_parceiros",
+            "transacao_alto_valor",
+            "falha_critica_api"
+          ]
+        },
+        "titulo": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "mensagem": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 400
+        },
+        "transacao_id": {
+          "type": "string",
+          "pattern": "^(|TRX-[0-9]{6})$",
+          "maxLength": 10
+        },
+        "valor_final": {
+          "type": "number"
+        },
+        "pontos_acumulados": {
+          "type": "integer"
+        },
+        "lida": {
+          "type": "boolean"
+        },
+        "status_fcm": {
+          "type": "string",
+          "enum": ["enviado_fcm", "fila_app", "sem_token"]
+        },
+        "criado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "alvo_tipo",
+        "codigo_usuario",
+        "tipo",
+        "titulo",
+        "mensagem",
+        "transacao_id",
+        "valor_final",
+        "pontos_acumulados",
+        "lida",
+        "status_fcm",
+        "criado_em"
+      ]
+    },
+    "PixCobranca": {
+      "title": "PixCobranca",
+      "description": "Cobrança Pix dinâmica gerada via API do PSP integrado vinculada a uma transação TRX.",
+      "type": "object",
+      "properties": {
+        "txid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9]{26,35}$",
+          "minLength": 26,
+          "maxLength": 35
+        },
+        "transacao_id": {
+          "type": "string",
+          "pattern": "^TRX-[0-9]{6}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "codigo_usuario": {
+          "type": "string",
+          "pattern": "^VTX-[0-9]{6}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "valor_final": {
+          "type": "number"
+        },
+        "chave_pix": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 100
+        },
+        "brcode": {
+          "type": "string",
+          "minLength": 30,
+          "maxLength": 600
+        },
+        "psp_location": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 200
+        },
+        "provedor": {
+          "type": "string",
+          "enum": ["psp_externo", "vortex_psp_integrado"]
+        },
+        "status_psp": {
+          "type": "string",
+          "enum": ["ATIVA", "CONCLUIDA", "REMOVIDA_PELO_USUARIO_RECEBEDOR", "EXPIRADA"]
+        },
+        "e2e_id": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "expiracao_segundos": {
+          "type": "integer"
+        },
+        "criado_em": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expira_em": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "atualizado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "txid",
+        "transacao_id",
+        "codigo_usuario",
+        "valor_final",
+        "chave_pix",
+        "brcode",
+        "psp_location",
+        "provedor",
+        "status_psp",
+        "e2e_id",
+        "expiracao_segundos",
+        "criado_em",
+        "expira_em",
+        "atualizado_em"
+      ]
+    },
+    "WebhookEvento": {
+      "title": "WebhookEvento",
+      "description": "Registro centralizado de notificações webhook recebidas da Cielo e do PSP Pix para rastreabilidade e reprocessamento.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "provedor": {
+          "type": "string",
+          "enum": ["cielo", "pix"]
+        },
+        "canal_rota": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 60
+        },
+        "transacao_id": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "referencia_externa": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "status_anterior": {
+          "type": "string",
+          "enum": ["pendente", "aprovada", "cancelada", "desconhecido"]
+        },
+        "status_novo": {
+          "type": "string",
+          "enum": ["pendente", "aprovada", "cancelada", "desconhecido"]
+        },
+        "codigo_autorizacao": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "situacao": {
+          "type": "string",
+          "enum": ["processado", "idempotente", "erro"]
+        },
+        "http_status": {
+          "type": "integer"
+        },
+        "mensagem_erro": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "payload_resumo": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "tentativas": {
+          "type": "integer"
+        },
+        "recebido_em": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "atualizado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "provedor",
+        "canal_rota",
+        "transacao_id",
+        "referencia_externa",
+        "status_anterior",
+        "status_novo",
+        "codigo_autorizacao",
+        "situacao",
+        "http_status",
+        "mensagem_erro",
+        "payload_resumo",
+        "tentativas",
+        "recebido_em",
+        "atualizado_em"
+      ]
+    },
+    "RegraAlertaParceiro": {
+      "title": "RegraAlertaParceiro",
+      "description": "Configuração de limites críticos de saldo e volume de transações e canais de notificação por parceiro.",
+      "type": "object",
+      "properties": {
+        "codigo_parceiro": {
+          "type": "string",
+          "pattern": "^PARC-[0-9]{4}$",
+          "minLength": 9,
+          "maxLength": 9
+        },
+        "razao_social": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "ativo": {
+          "type": "boolean"
+        },
+        "limite_saldo_critico": {
+          "type": "number"
+        },
+        "limite_volume_transacoes_critico": {
+          "type": "number"
+        },
+        "limite_qtd_transacoes_critico": {
+          "type": "integer"
+        },
+        "janela_dias": {
+          "type": "integer"
+        },
+        "canais": {
+          "type": "string",
+          "enum": ["email", "push", "ambos"]
+        },
+        "emails_destino": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "criado_em": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "atualizado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "codigo_parceiro",
+        "razao_social",
+        "ativo",
+        "limite_saldo_critico",
+        "limite_volume_transacoes_critico",
+        "limite_qtd_transacoes_critico",
+        "janela_dias",
+        "canais",
+        "emails_destino",
+        "criado_em",
+        "atualizado_em"
+      ]
+    },
+    "AlertaCriticoParceiro": {
+      "title": "AlertaCriticoParceiro",
+      "description": "Alerta automático emitido aos administradores quando um parceiro atinge limite crítico de saldo ou volume de transações.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 8,
+          "maxLength": 80
+        },
+        "chave_deduplicacao": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 100
+        },
+        "codigo_parceiro": {
+          "type": "string",
+          "pattern": "^PARC-[0-9]{4}$",
+          "minLength": 9,
+          "maxLength": 9
+        },
+        "razao_social": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "tipo_gatilho": {
+          "type": "string",
+          "enum": ["saldo_critico", "volume_transacoes", "ambos"]
+        },
+        "severidade": {
+          "type": "string",
+          "enum": ["alerta", "critico"]
+        },
+        "valor_saldo_atual": {
+          "type": "number"
+        },
+        "limite_saldo_configurado": {
+          "type": "number"
+        },
+        "valor_volume_atual": {
+          "type": "number"
+        },
+        "limite_volume_configurado": {
+          "type": "number"
+        },
+        "qtd_transacoes_atual": {
+          "type": "integer"
+        },
+        "limite_qtd_configurado": {
+          "type": "integer"
+        },
+        "janela_dias": {
+          "type": "integer"
+        },
+        "percentual_atingido": {
+          "type": "number"
+        },
+        "taxa_conversao_no_momento": {
+          "type": "number"
+        },
+        "taxa_conversao_ajustada": {
+          "type": "number"
+        },
+        "canal_notificacao": {
+          "type": "string",
+          "enum": ["email", "push", "ambos"]
+        },
+        "emails_destino": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "status_email": {
+          "type": "string",
+          "enum": ["nao_aplicavel", "enviado", "registrado_sem_smtp", "erro"]
+        },
+        "status_push": {
+          "type": "string",
+          "enum": ["nao_aplicavel", "enviado_fcm", "fila_app", "sem_token", "erro"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ativo", "tratado", "resolvido"]
+        },
+        "acao_preventiva": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "tratado_por": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "criado_em": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "atualizado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "chave_deduplicacao",
+        "codigo_parceiro",
+        "razao_social",
+        "tipo_gatilho",
+        "severidade",
+        "valor_saldo_atual",
+        "limite_saldo_configurado",
+        "valor_volume_atual",
+        "limite_volume_configurado",
+        "qtd_transacoes_atual",
+        "limite_qtd_configurado",
+        "janela_dias",
+        "percentual_atingido",
+        "taxa_conversao_no_momento",
+        "taxa_conversao_ajustada",
+        "canal_notificacao",
+        "emails_destino",
+        "status_email",
+        "status_push",
+        "status",
+        "acao_preventiva",
+        "tratado_por",
+        "criado_em",
+        "atualizado_em"
+      ]
+    },
+    "TaxaPersonalizadaParceiro": {
+      "title": "TaxaPersonalizadaParceiro",
+      "description": "Cadastro dedicado e auditável de taxas personalizadas Vortex e conversão de pontos VTXMais por empresa parceira.",
+      "type": "object",
+      "properties": {
+        "codigo_parceiro": {
+          "type": "string",
+          "pattern": "^PARC-[0-9]{4}$",
+          "minLength": 9,
+          "maxLength": 9
+        },
+        "razao_social": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "taxa_credito": {
+          "type": "number"
+        },
+        "taxa_debito": {
+          "type": "number"
+        },
+        "taxa_pix": {
+          "type": "number"
+        },
+        "taxa_conversao_pontos": {
+          "type": "number"
+        },
+        "nome_programa_pontos": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "usa_taxa_padrao": {
+          "type": "boolean"
+        },
+        "ativo": {
+          "type": "boolean"
+        },
+        "atualizado_por": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "criado_em": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "atualizado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "codigo_parceiro",
+        "razao_social",
+        "taxa_credito",
+        "taxa_debito",
+        "taxa_pix",
+        "taxa_conversao_pontos",
+        "nome_programa_pontos",
+        "usa_taxa_padrao",
+        "ativo",
+        "atualizado_por",
+        "criado_em",
+        "atualizado_em"
+      ]
+    },
+    "ComunicadoGrupoParceiros": {
+      "title": "ComunicadoGrupoParceiros",
+      "description": "Registro imutável de comunicados enviados em lote para grupos de empresas parceiras via e-mail e/ou push.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "titulo": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "mensagem": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "canal": {
+          "type": "string",
+          "enum": ["email", "push", "ambos"]
+        },
+        "codigos_parceiros": {
+          "type": "array",
+          "description": "Lista limitada (1 a 200) de códigos PARC-XXXX dos parceiros destinatários."
+        },
+        "qtd_parceiros": {
+          "type": "integer"
+        },
+        "destinatarios_resumo": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "status_email": {
+          "type": "string",
+          "enum": ["nao_aplicavel", "enviado", "registrado_sem_smtp", "erro"]
+        },
+        "status_push": {
+          "type": "string",
+          "enum": ["nao_aplicavel", "enviado_fcm", "fila_app", "sem_token", "erro"]
+        },
+        "enviado_por": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "criado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "titulo",
+        "mensagem",
+        "canal",
+        "codigos_parceiros",
+        "qtd_parceiros",
+        "destinatarios_resumo",
+        "status_email",
+        "status_push",
+        "enviado_por",
+        "criado_em"
+      ]
+    },
+    "ErroApiIntegracao": {
+      "title": "ErroApiIntegracao",
+      "description": "Registro centralizado de falhas em chamadas de API e webhooks (Cielo e PSP Pix) para diagnóstico rápido no Painel Admin.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "provedor": {
+          "type": "string",
+          "enum": ["cielo", "pix"]
+        },
+        "origem": {
+          "type": "string",
+          "enum": ["backend_api", "webhook", "frontend_client"]
+        },
+        "operacao": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "metodo_http": {
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "WEBHOOK"]
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "http_status": {
+          "type": "integer"
+        },
+        "codigo_erro": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "mensagem": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
+        },
+        "severidade": {
+          "type": "string",
+          "enum": ["critico", "alto", "medio"]
+        },
+        "transacao_id": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "txid": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "duracao_ms": {
+          "type": "integer"
+        },
+        "request_resumo": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "response_resumo": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "stack_resumo": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "status_resolucao": {
+          "type": "string",
+          "enum": ["aberto", "investigando", "resolvido"]
+        },
+        "resolucao_nota": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "resolvido_por": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "criado_em": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "atualizado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "provedor",
+        "origem",
+        "operacao",
+        "metodo_http",
+        "endpoint",
+        "http_status",
+        "codigo_erro",
+        "mensagem",
+        "severidade",
+        "transacao_id",
+        "txid",
+        "duracao_ms",
+        "request_resumo",
+        "response_resumo",
+        "stack_resumo",
+        "status_resolucao",
+        "resolucao_nota",
+        "resolvido_por",
+        "criado_em",
+        "atualizado_em"
+      ]
+    },
+    "ConfigPushAdmin": {
+      "title": "ConfigPushAdmin",
+      "description": "Preferências e limiares em tempo real do serviço de notificações push FCM para administradores (transações de alto valor e falhas críticas).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^padrao$",
+          "minLength": 6,
+          "maxLength": 6
+        },
+        "ativo": {
+          "type": "boolean"
+        },
+        "alertar_alto_valor": {
+          "type": "boolean"
+        },
+        "limite_alto_valor_brl": {
+          "type": "number"
+        },
+        "incluir_pendentes_alto_valor": {
+          "type": "boolean"
+        },
+        "alertar_falhas_criticas": {
+          "type": "boolean"
+        },
+        "incluir_severidade_alta": {
+          "type": "boolean"
+        },
+        "atualizado_por": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "atualizado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ativo",
+        "alertar_alto_valor",
+        "limite_alto_valor_brl",
+        "incluir_pendentes_alto_valor",
+        "alertar_falhas_criticas",
+        "incluir_severidade_alta",
+        "atualizado_por",
+        "atualizado_em"
+      ]
+    },
+    "AdminUsuario": {
+      "title": "AdminUsuario",
+      "description": "Registro RBAC vinculando contas Google verificadas (Firebase Auth UID) aos perfis master ou gestor do painel.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 6,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "nome": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["master", "gestor"]
+        },
+        "diretrizes_permissoes": {
+          "type": "array",
+          "description": "Permissões modulares atribuídas ao administrador/gestor."
+        },
+        "ativo": {
+          "type": "boolean"
+        },
+        "criado_por_uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 6,
+          "maxLength": 128
+        },
+        "criado_em": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "atualizado_em": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "nome",
+        "role",
+        "diretrizes_permissoes",
+        "ativo",
+        "criado_por_uid",
+        "criado_em",
+        "atualizado_em"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUsuario" },
+      "description": "Controle de acesso RBAC (Master Admin e Gestores) vinculado ao UID do Firebase Auth."
+    },
+    "/clientes_pagadores/{codigoUsuario}": {
+      "schema": { "$ref": "#/entities/ClientePagador" },
+      "description": "Armazena cada cliente pagador indexado pelo seu código único VTX-000001."
+    },
+    "/contadores/{contadorId}": {
+      "schema": { "$ref": "#/entities/ContadorSequencial" },
+      "description": "Armazena contadores transacionais para códigos sequenciais."
+    },
+    "/planos_pontos/{planoId}": {
+      "schema": { "$ref": "#/entities/PlanoPontos" },
+      "description": "Pacotes de pontos VTXMais disponíveis."
+    },
+    "/parceiros_recebedores/{codigoParceiro}": {
+      "schema": { "$ref": "#/entities/ParceiroRecebedor" },
+      "description": "Empresas parceiras recebedoras com taxas individuais."
+    },
+    "/taxas_personalizadas/{codigoParceiro}": {
+      "schema": { "$ref": "#/entities/TaxaPersonalizadaParceiro" },
+      "description": "Persistência dedicada das taxas personalizadas (crédito, débito, Pix e pontos) aplicadas por parceiro."
+    },
+    "/transacoes/{transacaoId}": {
+      "schema": { "$ref": "#/entities/Transacao" },
+      "description": "Transações de pagamentos de produtos/serviços e compras de pontos VTXMais."
+    },
+    "/configuracoes_sistema/{configId}": {
+      "schema": { "$ref": "#/entities/ConfiguracaoSistema" },
+      "description": "Configurações gerais do sistema e credencial administrativa."
+    },
+    "/mensagens_contato/{mensagemId}": {
+      "schema": { "$ref": "#/entities/MensagemContato" },
+      "description": "Mensagens de atendimento e parcerias direcionadas a vtxpag@gmail.com."
+    },
+    "/gestores_sistema/{usuarioId}": {
+      "schema": { "$ref": "#/entities/GestorSistema" },
+      "description": "Gestores criados pelo Master Admin com diretrizes restritas."
+    },
+    "/crm_empresas/{empresaId}": {
+      "schema": { "$ref": "#/entities/CrmEmpresa" },
+      "description": "Empresas clientes cadastradas no CRM interno da Vórtex."
+    },
+    "/crm_leads/{leadId}": {
+      "schema": { "$ref": "#/entities/CrmLead" },
+      "description": "Leads e clientes das empresas acompanhados por Kanban comercial."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Trilha de auditoria imutável das ações administrativas no painel."
+    },
+    "/fcm_tokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/FcmDispositivoToken" },
+      "description": "Assinaturas FCM / Web Push registradas para clientes e administradores."
+    },
+    "/notificacoes_push/{notificacaoId}": {
+      "schema": { "$ref": "#/entities/NotificacaoPush" },
+      "description": "Histórico e fila em tempo real de notificações push de pontos VTXMais, pagamentos recebidos e alertas críticos de parceiros."
+    },
+    "/pix_cobrancas/{txid}": {
+      "schema": { "$ref": "#/entities/PixCobranca" },
+      "description": "Cobranças Pix dinâmicas geradas pelo PSP integrado com QR Code EMV, expiração e confirmação automática."
+    },
+    "/webhook_eventos/{eventoId}": {
+      "schema": { "$ref": "#/entities/WebhookEvento" },
+      "description": "Histórico centralizado de notificações webhook recebidas da Cielo e do PSP Pix."
+    },
+    "/regras_alertas_parceiros/{codigoParceiro}": {
+      "schema": { "$ref": "#/entities/RegraAlertaParceiro" },
+      "description": "Limites críticos de saldo/volume e canais de alerta configurados por empresa parceira."
+    },
+    "/alertas_criticos_parceiros/{alertaId}": {
+      "schema": { "$ref": "#/entities/AlertaCriticoParceiro" },
+      "description": "Alertas críticos gerados automaticamente para ajuste preventivo das taxas de conversão."
+    },
+    "/comunicados_parceiros/{comunicadoId}": {
+      "schema": { "$ref": "#/entities/ComunicadoGrupoParceiros" },
+      "description": "Histórico imutável de notificações em grupo enviadas aos parceiros pelo painel administrativo."
+    },
+    "/erros_api/{erroId}": {
+      "schema": { "$ref": "#/entities/ErroApiIntegracao" },
+      "description": "Logs centralizados de falhas de chamadas de API e webhooks (Cielo e PSP Pix) para diagnóstico rápido."
+    },
+    "/config_push_admin/{configId}": {
+      "schema": { "$ref": "#/entities/ConfigPushAdmin" },
+      "description": "Configuração e limiares de alertas push FCM para administradores (transações de alto valor e falhas críticas)."
+    }
+  }
+}

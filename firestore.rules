@@ -1,0 +1,1843 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Regra padrão de bloqueio global
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidVtxCode(code) {
+      return code is string && code.size() == 10 && code.matches('^VTX-[0-9]{6}$');
+    }
+
+    function isValidParceiroCode(code) {
+      return code is string && code.size() == 9 && code.matches('^PARC-[0-9]{4}$');
+    }
+
+    function isValidTransacaoId(id) {
+      return id is string && id.size() == 10 && id.matches('^TRX-[0-9]{6}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapMasterEmail() {
+      return isEmailVerified()
+        && request.auth.token.email == 'vtxtechnologia@gmail.com';
+    }
+
+    function hasAdminDoc() {
+      return exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function getAdminDoc() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
+    }
+
+    function isCustomTokenAdmin() {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider == 'custom'
+        && request.auth.token.vortex_custom_auth == true
+        && request.auth.token.vortex_role in ['master', 'gestor'];
+    }
+
+    function isCustomTokenMaster() {
+      return isCustomTokenAdmin()
+        && request.auth.token.vortex_role == 'master';
+    }
+
+    function isCustomTokenPermitted(perm) {
+      return isCustomTokenAdmin()
+        && request.auth.token.vortex_role == 'gestor'
+        && request.auth.token.vortex_permissoes is list
+        && perm in request.auth.token.vortex_permissoes;
+    }
+
+    function isAdmin() {
+      return isBootstrapMasterEmail()
+        || (isEmailVerified() && hasAdminDoc() && getAdminDoc().ativo == true)
+        || isCustomTokenAdmin();
+    }
+
+    function isMasterAdmin() {
+      return isBootstrapMasterEmail()
+        || (
+          isEmailVerified()
+          && hasAdminDoc()
+          && getAdminDoc().ativo == true
+          && getAdminDoc().role == 'master'
+        )
+        || isCustomTokenMaster();
+    }
+
+    function isAdminPermitted(perm) {
+      return isMasterAdmin()
+        || (
+          isEmailVerified()
+          && hasAdminDoc()
+          && getAdminDoc().ativo == true
+          && perm in getAdminDoc().diretrizes_permissoes
+        )
+        || isCustomTokenPermitted(perm);
+    }
+
+    function isValidAdminUsuario(data, docId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'nome',
+          'role',
+          'diretrizes_permissoes',
+          'ativo',
+          'criado_por_uid',
+          'criado_em',
+          'atualizado_em'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'nome',
+          'role',
+          'diretrizes_permissoes',
+          'ativo',
+          'criado_por_uid',
+          'criado_em',
+          'atualizado_em'
+        ])
+        && isValidId(data.uid)
+        && data.uid == docId
+        && data.uid.size() >= 6 && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.nome is string && data.nome.size() >= 2 && data.nome.size() <= 120
+        && data.role in ['master', 'gestor']
+        && data.diretrizes_permissoes is list
+        && data.diretrizes_permissoes.size() >= 1
+        && data.diretrizes_permissoes.size() <= 10
+        && data.diretrizes_permissoes[0] is string
+        && data.diretrizes_permissoes.hasOnly([
+          'crm_kanban',
+          'parceiros',
+          'clientes',
+          'transacoes',
+          'relatorios',
+          'mensagens',
+          'pacotes'
+        ])
+        && data.ativo is bool
+        && isValidId(data.criado_por_uid)
+        && data.criado_por_uid.size() >= 6 && data.criado_por_uid.size() <= 128
+        && data.criado_em is timestamp
+        && data.atualizado_em is timestamp;
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid)
+        && isEmailVerified()
+        && (request.auth.uid == uid || isMasterAdmin());
+      allow list: if isEmailVerified()
+        && existing().ativo in [true, false]
+        && (isBootstrapMasterEmail() || existing().uid == request.auth.uid);
+
+      allow create: if isValidId(uid)
+        && isEmailVerified()
+        && isValidAdminUsuario(incoming(), uid)
+        && incoming().criado_por_uid == request.auth.uid
+        && incoming().criado_em == request.time
+        && incoming().atualizado_em == request.time
+        && (
+          (
+            isBootstrapMasterEmail()
+            && uid == request.auth.uid
+            && incoming().email == 'vtxtechnologia@gmail.com'
+            && incoming().role == 'master'
+            && incoming().ativo == true
+          )
+          || isMasterAdmin()
+        );
+
+      allow update: if isValidId(uid)
+        && isEmailVerified()
+        && isValidAdminUsuario(incoming(), uid)
+        && isMasterAdmin()
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().criado_por_uid == existing().criado_por_uid
+        && incoming().criado_em == existing().criado_em
+        && incoming().atualizado_em == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'nome',
+          'role',
+          'diretrizes_permissoes',
+          'ativo',
+          'atualizado_em'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidClientePagador(data, docId) {
+      return data.keys().hasAll([
+          'codigo_usuario',
+          'nome',
+          'cpf_cnpj',
+          'email',
+          'telefone',
+          'data_cadastro',
+          'ultimo_acesso'
+        ])
+        && data.keys().hasOnly([
+          'codigo_usuario',
+          'nome',
+          'cpf_cnpj',
+          'email',
+          'telefone',
+          'data_cadastro',
+          'ultimo_acesso',
+          'codigo_parceiro_indicador'
+        ])
+        && isValidVtxCode(data.codigo_usuario)
+        && data.codigo_usuario == docId
+        && data.nome is string && data.nome.size() >= 3 && data.nome.size() <= 120
+        && data.cpf_cnpj is string && data.cpf_cnpj.size() >= 11 && data.cpf_cnpj.size() <= 18
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.telefone is string && data.telefone.size() >= 10 && data.telefone.size() <= 20
+        && data.data_cadastro is timestamp
+        && data.ultimo_acesso is timestamp
+        && (
+          !('codigo_parceiro_indicador' in data)
+          || (
+            data.codigo_parceiro_indicador is string
+            && (
+              data.codigo_parceiro_indicador == ''
+              || isValidParceiroCode(data.codigo_parceiro_indicador)
+            )
+          )
+        );
+    }
+
+    function isValidContador(data) {
+      return data.keys().hasAll(['ultimo_numero', 'atualizado_em'])
+        && data.keys().hasOnly(['ultimo_numero', 'atualizado_em'])
+        && data.ultimo_numero is int
+        && data.ultimo_numero >= 1
+        && data.atualizado_em is timestamp
+        && data.atualizado_em == request.time;
+    }
+
+    function isValidPlanoPontos(data, docId) {
+      return data.keys().hasAll(['id', 'quantidade_pontos', 'valor', 'bonus', 'ativo'])
+        && data.keys().hasOnly(['id', 'quantidade_pontos', 'valor', 'bonus', 'ativo'])
+        && data.id is string && data.id == docId
+        && data.id.size() >= 2 && data.id.size() <= 64
+        && data.quantidade_pontos is int && data.quantidade_pontos >= 1 && data.quantidade_pontos <= 1000000
+        && data.valor is number && data.valor > 0 && data.valor <= 1000000
+        && data.bonus is int && data.bonus >= 0 && data.bonus <= 1000000
+        && data.ativo is bool;
+    }
+
+    function isValidParceiro(data, docId) {
+      return data.keys().hasAll([
+          'codigo_parceiro',
+          'razao_social',
+          'cnpj',
+          'contato',
+          'email',
+          'taxa_credito',
+          'taxa_debito',
+          'taxa_pix',
+          'ativo',
+          'data_cadastro'
+        ])
+        && data.keys().hasOnly([
+          'codigo_parceiro',
+          'razao_social',
+          'cnpj',
+          'contato',
+          'email',
+          'taxa_credito',
+          'taxa_debito',
+          'taxa_pix',
+          'ativo',
+          'data_cadastro',
+          'logo_url',
+          'taxa_conversao_pontos',
+          'nome_programa_pontos'
+        ])
+        && isValidParceiroCode(data.codigo_parceiro)
+        && data.codigo_parceiro == docId
+        && data.razao_social is string && data.razao_social.size() >= 3 && data.razao_social.size() <= 120
+        && data.cnpj is string && data.cnpj.size() >= 14 && data.cnpj.size() <= 18
+        && data.contato is string && data.contato.size() >= 3 && data.contato.size() <= 80
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.taxa_credito is number && data.taxa_credito >= 0 && data.taxa_credito <= 30
+        && data.taxa_debito is number && data.taxa_debito >= 0 && data.taxa_debito <= 30
+        && data.taxa_pix is number && data.taxa_pix >= 0 && data.taxa_pix <= 30
+        && data.ativo is bool
+        && data.data_cadastro is timestamp
+        && (
+          !('logo_url' in data)
+          || (
+            data.logo_url is string
+            && data.logo_url.size() <= 45000
+            && (
+              data.logo_url == ''
+              || data.logo_url.matches('^https://.+')
+              || data.logo_url.matches('^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$')
+            )
+          )
+        )
+        && (
+          !('taxa_conversao_pontos' in data)
+          || (
+            data.taxa_conversao_pontos is number
+            && data.taxa_conversao_pontos >= 0.1
+            && data.taxa_conversao_pontos <= 1000
+          )
+        )
+        && (
+          !('nome_programa_pontos' in data)
+          || (data.nome_programa_pontos is string && data.nome_programa_pontos.size() <= 80)
+        );
+    }
+
+    function isValidTransacao(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'codigo_usuario',
+          'codigo_parceiro',
+          'nome_parceiro',
+          'valor',
+          'taxa_aplicada',
+          'valor_final',
+          'forma_pagamento',
+          'parcelas',
+          'finalidade',
+          'pontos_comprados',
+          'status',
+          'data',
+          'comprovante_url',
+          'codigo_autorizacao'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'codigo_usuario',
+          'codigo_parceiro',
+          'nome_parceiro',
+          'valor',
+          'taxa_aplicada',
+          'valor_final',
+          'forma_pagamento',
+          'parcelas',
+          'finalidade',
+          'pontos_comprados',
+          'status',
+          'data',
+          'comprovante_url',
+          'codigo_autorizacao'
+        ])
+        && isValidTransacaoId(data.id)
+        && data.id == docId
+        && isValidVtxCode(data.codigo_usuario)
+        && data.codigo_parceiro is string && data.codigo_parceiro.size() >= 4 && data.codigo_parceiro.size() <= 20
+        && data.nome_parceiro is string && data.nome_parceiro.size() >= 2 && data.nome_parceiro.size() <= 120
+        && data.valor is number && data.valor > 0 && data.valor <= 1000000
+        && data.taxa_aplicada is number && data.taxa_aplicada >= 0 && data.taxa_aplicada <= 500000
+        && data.valor_final is number && data.valor_final > 0 && data.valor_final <= 1500000
+        && data.forma_pagamento in ['pix', 'debito', 'credito']
+        && data.parcelas is int && data.parcelas >= 1 && data.parcelas <= 12
+        && data.finalidade in ['pagamento_produto', 'compra_pontos']
+        && data.pontos_comprados is int && data.pontos_comprados >= 0 && data.pontos_comprados <= 10000000
+        && data.status in ['pendente', 'aprovada', 'cancelada']
+        && data.data is timestamp
+        && data.comprovante_url is string && data.comprovante_url.size() <= 500
+        && data.codigo_autorizacao is string && data.codigo_autorizacao.size() <= 80;
+    }
+
+    match /clientes_pagadores/{codigoUsuario} {
+      allow get: if isValidVtxCode(codigoUsuario);
+      allow list: if (existing().codigo_usuario >= 'VTX-' || existing().cpf_cnpj >= '0')
+        && (
+          isAdminPermitted('clientes')
+          || (request.query.limit != null && request.query.limit <= 1)
+        );
+
+      allow create: if isValidVtxCode(codigoUsuario)
+        && isValidClientePagador(incoming(), codigoUsuario)
+        && incoming().data_cadastro == request.time
+        && incoming().ultimo_acesso == request.time
+        && (
+          !('codigo_parceiro_indicador' in incoming())
+          || incoming().codigo_parceiro_indicador == ''
+          || exists(/databases/$(database)/documents/parceiros_recebedores/$(incoming().codigo_parceiro_indicador))
+        );
+
+      allow update: if isValidVtxCode(codigoUsuario)
+        && isValidClientePagador(incoming(), codigoUsuario)
+        && incoming().codigo_usuario == existing().codigo_usuario
+        && incoming().data_cadastro == existing().data_cadastro
+        && incoming().diff(existing()).affectedKeys().hasOnly(['ultimo_acesso', 'codigo_parceiro_indicador'])
+        && (
+          !('ultimo_acesso' in incoming().diff(existing()).affectedKeys())
+          || incoming().ultimo_acesso == request.time
+        )
+        && (
+          !('codigo_parceiro_indicador' in incoming().diff(existing()).affectedKeys())
+          || incoming().codigo_parceiro_indicador == ''
+          || exists(/databases/$(database)/documents/parceiros_recebedores/$(incoming().codigo_parceiro_indicador))
+        );
+
+      allow delete: if false;
+    }
+
+    match /contadores/{contadorId} {
+      allow get: if isValidId(contadorId)
+        && contadorId in [
+          'clientes_pagadores',
+          'transacoes',
+          'parceiros_recebedores',
+          'crm_empresas',
+          'crm_leads'
+        ];
+      allow list: if false;
+
+      allow create: if isValidId(contadorId)
+        && contadorId in [
+          'clientes_pagadores',
+          'transacoes',
+          'parceiros_recebedores',
+          'crm_empresas',
+          'crm_leads'
+        ]
+        && (contadorId in ['clientes_pagadores', 'transacoes'] || isAdmin())
+        && isValidContador(incoming())
+        && incoming().ultimo_numero == 1;
+
+      allow update: if isValidId(contadorId)
+        && contadorId in [
+          'clientes_pagadores',
+          'transacoes',
+          'parceiros_recebedores',
+          'crm_empresas',
+          'crm_leads'
+        ]
+        && (contadorId in ['clientes_pagadores', 'transacoes'] || isAdmin())
+        && isValidContador(incoming())
+        && incoming().ultimo_numero == existing().ultimo_numero + 1;
+
+      allow delete: if false;
+    }
+
+    match /planos_pontos/{planoId} {
+      allow get: if isValidId(planoId);
+      allow list: if existing().ativo in [true, false];
+
+      allow create: if isValidId(planoId)
+        && isAdminPermitted('pacotes')
+        && isValidPlanoPontos(incoming(), planoId);
+      allow update: if isValidId(planoId)
+        && isAdminPermitted('pacotes')
+        && isValidPlanoPontos(incoming(), planoId)
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'quantidade_pontos',
+          'valor',
+          'bonus',
+          'ativo'
+        ]);
+      allow delete: if false;
+    }
+
+    match /parceiros_recebedores/{codigoParceiro} {
+      allow get: if isValidParceiroCode(codigoParceiro);
+      allow list: if existing().ativo in [true, false]
+        || existing().codigo_parceiro >= 'PARC-';
+
+      allow create: if isValidParceiroCode(codigoParceiro)
+        && isAdminPermitted('parceiros')
+        && isValidParceiro(incoming(), codigoParceiro)
+        && incoming().data_cadastro == request.time;
+
+      allow update: if isValidParceiroCode(codigoParceiro)
+        && isAdminPermitted('parceiros')
+        && isValidParceiro(incoming(), codigoParceiro)
+        && incoming().codigo_parceiro == existing().codigo_parceiro
+        && incoming().data_cadastro == existing().data_cadastro
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'razao_social',
+          'cnpj',
+          'contato',
+          'email',
+          'taxa_credito',
+          'taxa_debito',
+          'taxa_pix',
+          'ativo',
+          'logo_url',
+          'taxa_conversao_pontos',
+          'nome_programa_pontos'
+        ]);
+
+      allow delete: if false;
+    }
+
+    match /transacoes/{transacaoId} {
+      allow get: if isValidTransacaoId(transacaoId);
+      allow list: if existing().status in ['pendente', 'aprovada', 'cancelada']
+        || existing().codigo_usuario >= 'VTX-'
+        || existing().data >= timestamp.date(1970, 1, 1);
+
+      allow create: if isValidTransacaoId(transacaoId)
+        && isValidTransacao(incoming(), transacaoId)
+        && incoming().data == request.time
+        && exists(/databases/$(database)/documents/clientes_pagadores/$(incoming().codigo_usuario));
+
+      allow update: if isValidTransacaoId(transacaoId)
+        && isValidTransacao(incoming(), transacaoId)
+        && existing().status != 'cancelada'
+        && incoming().id == existing().id
+        && incoming().codigo_usuario == existing().codigo_usuario
+        && incoming().codigo_parceiro == existing().codigo_parceiro
+        && incoming().valor == existing().valor
+        && incoming().forma_pagamento == existing().forma_pagamento
+        && incoming().finalidade == existing().finalidade
+        && incoming().data == existing().data
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'codigo_autorizacao',
+          'comprovante_url'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidConfiguracao(data) {
+      return data.keys().hasAll([
+          'admin_usuario',
+          'admin_senha',
+          'senha_padrao_ativa',
+          'nome_empresa',
+          'cnpj',
+          'email_contato',
+          'atualizado_em'
+        ])
+        && data.keys().hasOnly([
+          'admin_usuario',
+          'admin_senha',
+          'senha_padrao_ativa',
+          'nome_empresa',
+          'cnpj',
+          'email_contato',
+          'atualizado_em'
+        ])
+        && data.admin_usuario is string && data.admin_usuario.size() >= 3 && data.admin_usuario.size() <= 60
+        && data.admin_senha is string && data.admin_senha.size() >= 8 && data.admin_senha.size() <= 128
+        && data.senha_padrao_ativa is bool
+        && data.nome_empresa is string && data.nome_empresa.size() >= 2 && data.nome_empresa.size() <= 120
+        && data.cnpj is string && data.cnpj.size() >= 14 && data.cnpj.size() <= 18
+        && data.email_contato is string && data.email_contato.size() >= 5 && data.email_contato.size() <= 120
+        && data.email_contato.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.atualizado_em is timestamp
+        && data.atualizado_em == request.time;
+    }
+
+    match /configuracoes_sistema/{configId} {
+      allow get: if isValidId(configId) && configId == 'geral';
+      allow list: if false;
+
+      allow create: if isValidId(configId)
+        && configId == 'geral'
+        && isMasterAdmin()
+        && isValidConfiguracao(incoming());
+
+      allow update: if isValidId(configId)
+        && configId == 'geral'
+        && isMasterAdmin()
+        && isValidConfiguracao(incoming())
+        && incoming().admin_usuario == existing().admin_usuario
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'admin_senha',
+          'senha_padrao_ativa',
+          'nome_empresa',
+          'cnpj',
+          'email_contato',
+          'atualizado_em'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidMensagemContato(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'nome',
+          'email',
+          'telefone',
+          'mensagem',
+          'destinatario',
+          'data_envio'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'nome',
+          'email',
+          'telefone',
+          'mensagem',
+          'destinatario',
+          'data_envio'
+        ])
+        && data.id is string && data.id == docId
+        && data.id.size() >= 4 && data.id.size() <= 64
+        && data.nome is string && data.nome.size() >= 2 && data.nome.size() <= 120
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.telefone is string && data.telefone.size() >= 10 && data.telefone.size() <= 20
+        && data.mensagem is string && data.mensagem.size() >= 3 && data.mensagem.size() <= 2000
+        && data.destinatario is string && data.destinatario == 'vtxpag@gmail.com'
+        && data.data_envio is timestamp
+        && data.data_envio == request.time;
+    }
+
+    match /mensagens_contato/{mensagemId} {
+      allow get: if isValidId(mensagemId);
+      allow list: if isAdminPermitted('mensagens')
+        && (
+          (existing().destinatario is string && existing().destinatario == 'vtxpag@gmail.com')
+          || existing().data_envio >= timestamp.date(1970, 1, 1)
+        );
+
+      allow create: if isValidId(mensagemId)
+        && isValidMensagemContato(incoming(), mensagemId);
+
+      allow update, delete: if false;
+    }
+
+    function isValidGestor(data, docId) {
+      return data.keys().hasAll([
+          'usuario',
+          'nome_exibicao',
+          'senha_hash',
+          'primeiro_login_pendente',
+          'ativo',
+          'diretrizes_permissoes',
+          'diretrizes_texto',
+          'cpf',
+          'email',
+          'telefone',
+          'criado_por',
+          'criado_em',
+          'ultimo_acesso'
+        ])
+        && data.keys().hasOnly([
+          'usuario',
+          'nome_exibicao',
+          'senha_hash',
+          'primeiro_login_pendente',
+          'ativo',
+          'diretrizes_permissoes',
+          'diretrizes_texto',
+          'cpf',
+          'email',
+          'telefone',
+          'criado_por',
+          'criado_em',
+          'ultimo_acesso'
+        ])
+        && data.usuario is string && data.usuario == docId
+        && data.usuario.size() >= 3 && data.usuario.size() <= 60
+        && data.nome_exibicao is string && data.nome_exibicao.size() >= 2 && data.nome_exibicao.size() <= 120
+        && data.senha_hash is string && data.senha_hash.size() >= 8 && data.senha_hash.size() <= 128
+        && data.primeiro_login_pendente is bool
+        && data.ativo is bool
+        && data.diretrizes_permissoes is list
+        && data.diretrizes_permissoes.size() >= 1
+        && data.diretrizes_permissoes.size() <= 10
+        && data.diretrizes_permissoes[0] is string
+        && data.diretrizes_permissoes.hasOnly([
+          'crm_kanban',
+          'parceiros',
+          'clientes',
+          'transacoes',
+          'relatorios',
+          'mensagens',
+          'pacotes'
+        ])
+        && data.diretrizes_texto is string && data.diretrizes_texto.size() <= 1000
+        && data.cpf is string && data.cpf.size() <= 18
+        && data.email is string && data.email.size() <= 120
+        && data.telefone is string && data.telefone.size() <= 20
+        && data.criado_por is string && data.criado_por.size() >= 3 && data.criado_por.size() <= 60
+        && data.criado_em is timestamp
+        && data.ultimo_acesso is timestamp;
+    }
+
+    match /gestores_sistema/{usuarioId} {
+      allow get: if isValidId(usuarioId);
+      allow list: if isMasterAdmin() && existing().ativo in [true, false];
+
+      allow create: if isValidId(usuarioId)
+        && isMasterAdmin()
+        && usuarioId != 'admin'
+        && isValidGestor(incoming(), usuarioId)
+        && incoming().criado_em == request.time
+        && incoming().ultimo_acesso == request.time;
+
+      allow update: if isValidId(usuarioId)
+        && isValidGestor(incoming(), usuarioId)
+        && incoming().usuario == existing().usuario
+        && incoming().criado_por == existing().criado_por
+        && incoming().criado_em == existing().criado_em
+        && incoming().ultimo_acesso == request.time
+        && (
+          (
+            isMasterAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'nome_exibicao',
+              'senha_hash',
+              'primeiro_login_pendente',
+              'ativo',
+              'diretrizes_permissoes',
+              'diretrizes_texto',
+              'cpf',
+              'email',
+              'telefone',
+              'ultimo_acesso'
+            ])
+          )
+          || (
+            existing().ativo == true
+            && existing().primeiro_login_pendente == true
+            && incoming().primeiro_login_pendente == false
+            && incoming().ativo == existing().ativo
+            && incoming().diretrizes_permissoes == existing().diretrizes_permissoes
+            && incoming().diretrizes_texto == existing().diretrizes_texto
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'cpf',
+              'email',
+              'telefone',
+              'senha_hash',
+              'primeiro_login_pendente',
+              'ultimo_acesso'
+            ])
+          )
+          || (
+            existing().ativo == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['ultimo_acesso'])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    function isValidEmpresaCode(code) {
+      return code is string && code.size() == 8 && code.matches('^EMP-[0-9]{4}$');
+    }
+
+    function isValidCrmEmpresa(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'razao_social',
+          'cnpj',
+          'segmento',
+          'responsavel_comercial',
+          'telefone',
+          'email',
+          'cidade_uf',
+          'observacoes',
+          'ativo',
+          'criado_por',
+          'criado_em'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'razao_social',
+          'cnpj',
+          'segmento',
+          'responsavel_comercial',
+          'telefone',
+          'email',
+          'cidade_uf',
+          'observacoes',
+          'ativo',
+          'criado_por',
+          'criado_em'
+        ])
+        && isValidEmpresaCode(data.id)
+        && data.id == docId
+        && data.razao_social is string && data.razao_social.size() >= 2 && data.razao_social.size() <= 120
+        && data.cnpj is string && data.cnpj.size() <= 18
+        && data.segmento is string && data.segmento.size() <= 80
+        && data.responsavel_comercial is string && data.responsavel_comercial.size() <= 100
+        && data.telefone is string && data.telefone.size() <= 20
+        && data.email is string && data.email.size() <= 120
+        && data.cidade_uf is string && data.cidade_uf.size() <= 80
+        && data.observacoes is string && data.observacoes.size() <= 1000
+        && data.ativo is bool
+        && data.criado_por is string && data.criado_por.size() >= 3 && data.criado_por.size() <= 60
+        && data.criado_em is timestamp;
+    }
+
+    match /crm_empresas/{empresaId} {
+      allow get: if isValidEmpresaCode(empresaId) && isAdminPermitted('crm_kanban');
+      allow list: if isAdminPermitted('crm_kanban') && existing().ativo in [true, false];
+
+      allow create: if isValidEmpresaCode(empresaId)
+        && isAdminPermitted('crm_kanban')
+        && isValidCrmEmpresa(incoming(), empresaId)
+        && incoming().criado_em == request.time;
+
+      allow update: if isValidEmpresaCode(empresaId)
+        && isAdminPermitted('crm_kanban')
+        && isValidCrmEmpresa(incoming(), empresaId)
+        && incoming().id == existing().id
+        && incoming().criado_por == existing().criado_por
+        && incoming().criado_em == existing().criado_em
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'razao_social',
+          'cnpj',
+          'segmento',
+          'responsavel_comercial',
+          'telefone',
+          'email',
+          'cidade_uf',
+          'observacoes',
+          'ativo'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidLeadCode(code) {
+      return code is string && code.size() == 9 && code.matches('^LEAD-[0-9]{4}$');
+    }
+
+    function isValidCrmLead(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'empresa_id',
+          'empresa_nome',
+          'nome_cliente',
+          'cpf_cnpj',
+          'email',
+          'telefone',
+          'origem',
+          'valor_estimado',
+          'etapa_kanban',
+          'responsavel',
+          'proximo_contato',
+          'notas',
+          'criado_em',
+          'atualizado_em'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'empresa_id',
+          'empresa_nome',
+          'nome_cliente',
+          'cpf_cnpj',
+          'email',
+          'telefone',
+          'origem',
+          'valor_estimado',
+          'etapa_kanban',
+          'responsavel',
+          'proximo_contato',
+          'notas',
+          'criado_em',
+          'atualizado_em'
+        ])
+        && isValidLeadCode(data.id)
+        && data.id == docId
+        && isValidEmpresaCode(data.empresa_id)
+        && data.empresa_nome is string && data.empresa_nome.size() >= 2 && data.empresa_nome.size() <= 120
+        && data.nome_cliente is string && data.nome_cliente.size() >= 2 && data.nome_cliente.size() <= 120
+        && data.cpf_cnpj is string && data.cpf_cnpj.size() <= 18
+        && data.email is string && data.email.size() <= 120
+        && data.telefone is string && data.telefone.size() <= 20
+        && data.origem is string && data.origem.size() <= 60
+        && data.valor_estimado is number && data.valor_estimado >= 0 && data.valor_estimado <= 100000000
+        && data.etapa_kanban in [
+          'novo_lead',
+          'qualificacao',
+          'proposta_enviada',
+          'negociacao',
+          'fechado_ganho',
+          'perdido'
+        ]
+        && data.responsavel is string && data.responsavel.size() <= 80
+        && data.proximo_contato is string && data.proximo_contato.size() <= 20
+        && data.notas is string && data.notas.size() <= 1000
+        && data.criado_em is timestamp
+        && data.atualizado_em is timestamp;
+    }
+
+    match /crm_leads/{leadId} {
+      allow get: if isValidLeadCode(leadId) && isAdminPermitted('crm_kanban');
+      allow list: if isAdminPermitted('crm_kanban')
+        && existing().etapa_kanban in [
+          'novo_lead',
+          'qualificacao',
+          'proposta_enviada',
+          'negociacao',
+          'fechado_ganho',
+          'perdido'
+        ];
+
+      allow create: if isValidLeadCode(leadId)
+        && isAdminPermitted('crm_kanban')
+        && isValidCrmLead(incoming(), leadId)
+        && incoming().criado_em == request.time
+        && incoming().atualizado_em == request.time
+        && exists(/databases/$(database)/documents/crm_empresas/$(incoming().empresa_id));
+
+      allow update: if isValidLeadCode(leadId)
+        && isAdminPermitted('crm_kanban')
+        && isValidCrmLead(incoming(), leadId)
+        && incoming().id == existing().id
+        && incoming().criado_em == existing().criado_em
+        && incoming().atualizado_em == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'empresa_id',
+          'empresa_nome',
+          'nome_cliente',
+          'cpf_cnpj',
+          'email',
+          'telefone',
+          'origem',
+          'valor_estimado',
+          'etapa_kanban',
+          'responsavel',
+          'proximo_contato',
+          'notas',
+          'atualizado_em'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidAuditLog(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'acao',
+          'categoria',
+          'entidade',
+          'entidade_id',
+          'ator_usuario',
+          'ator_perfil',
+          'descricao',
+          'detalhes',
+          'criado_em'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'acao',
+          'categoria',
+          'entidade',
+          'entidade_id',
+          'ator_usuario',
+          'ator_perfil',
+          'descricao',
+          'detalhes',
+          'criado_em'
+        ])
+        && isValidId(data.id)
+        && data.id == docId
+        && data.id.size() >= 8 && data.id.size() <= 64
+        && data.acao is string && data.acao.size() >= 3 && data.acao.size() <= 60
+        && data.categoria in [
+          'parceiros',
+          'transacoes',
+          'pacotes',
+          'configuracoes',
+          'gestores',
+          'crm',
+          'autenticacao'
+        ]
+        && data.entidade is string && data.entidade.size() >= 2 && data.entidade.size() <= 60
+        && data.entidade_id is string && data.entidade_id.size() >= 1 && data.entidade_id.size() <= 80
+        && data.ator_usuario is string && data.ator_usuario.size() >= 2 && data.ator_usuario.size() <= 60
+        && data.ator_perfil in ['master', 'gestor', 'sistema']
+        && data.descricao is string && data.descricao.size() >= 3 && data.descricao.size() <= 500
+        && data.detalhes is string && data.detalhes.size() <= 2000
+        && data.criado_em is timestamp;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin()
+        && (
+          existing().categoria in [
+            'parceiros',
+            'transacoes',
+            'pacotes',
+            'configuracoes',
+            'gestores',
+            'crm',
+            'autenticacao'
+          ]
+          || existing().criado_em >= timestamp.date(1970, 1, 1)
+        );
+
+      allow create: if isValidId(logId)
+        && isValidAuditLog(incoming(), logId)
+        && incoming().criado_em == request.time;
+
+      allow update, delete: if false;
+    }
+
+    function isValidFcmToken(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'token',
+          'alvo_tipo',
+          'codigo_usuario',
+          'perfil',
+          'canal',
+          'dispositivo',
+          'ativo',
+          'criado_em',
+          'atualizado_em'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'token',
+          'alvo_tipo',
+          'codigo_usuario',
+          'perfil',
+          'canal',
+          'dispositivo',
+          'ativo',
+          'criado_em',
+          'atualizado_em'
+        ])
+        && isValidId(data.id)
+        && data.id == docId
+        && data.id.size() >= 6 && data.id.size() <= 64
+        && data.token is string && data.token.size() >= 10 && data.token.size() <= 512
+        && data.alvo_tipo in ['cliente', 'admin']
+        && data.codigo_usuario is string && data.codigo_usuario.size() >= 2 && data.codigo_usuario.size() <= 60
+        && data.perfil in ['cliente', 'master', 'gestor']
+        && data.canal in ['fcm', 'web_push_sw']
+        && data.dispositivo is string && data.dispositivo.size() >= 2 && data.dispositivo.size() <= 160
+        && data.ativo is bool
+        && data.criado_em is timestamp
+        && data.atualizado_em is timestamp;
+    }
+
+    match /fcm_tokens/{tokenId} {
+      allow get: if isValidId(tokenId);
+      allow list: if existing().alvo_tipo in ['cliente', 'admin'];
+
+      allow create: if isValidId(tokenId)
+        && isValidFcmToken(incoming(), tokenId)
+        && incoming().criado_em == request.time
+        && incoming().atualizado_em == request.time;
+
+      allow update: if isValidId(tokenId)
+        && isValidFcmToken(incoming(), tokenId)
+        && incoming().id == existing().id
+        && incoming().criado_em == existing().criado_em
+        && incoming().atualizado_em == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'token',
+          'alvo_tipo',
+          'codigo_usuario',
+          'perfil',
+          'canal',
+          'dispositivo',
+          'ativo',
+          'atualizado_em'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidNotificacaoPush(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'alvo_tipo',
+          'codigo_usuario',
+          'tipo',
+          'titulo',
+          'mensagem',
+          'transacao_id',
+          'valor_final',
+          'pontos_acumulados',
+          'lida',
+          'status_fcm',
+          'criado_em'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'alvo_tipo',
+          'codigo_usuario',
+          'tipo',
+          'titulo',
+          'mensagem',
+          'transacao_id',
+          'valor_final',
+          'pontos_acumulados',
+          'lida',
+          'status_fcm',
+          'criado_em'
+        ])
+        && isValidId(data.id)
+        && data.id == docId
+        && data.id.size() >= 8 && data.id.size() <= 64
+        && data.alvo_tipo in ['cliente', 'admin']
+        && data.codigo_usuario is string && data.codigo_usuario.size() >= 2 && data.codigo_usuario.size() <= 60
+        && data.tipo in ['pontos_vtxmais', 'pagamento_recebido', 'alerta_critico_parceiro', 'comunicado_parceiros', 'transacao_alto_valor', 'falha_critica_api']
+        && data.titulo is string && data.titulo.size() >= 3 && data.titulo.size() <= 120
+        && data.mensagem is string && data.mensagem.size() >= 3 && data.mensagem.size() <= 400
+        && data.transacao_id is string
+        && (data.transacao_id == '' || isValidTransacaoId(data.transacao_id))
+        && data.valor_final is number && data.valor_final >= 0 && data.valor_final <= 150000000
+        && data.pontos_acumulados is int && data.pontos_acumulados >= 0 && data.pontos_acumulados <= 10000000
+        && data.lida is bool
+        && data.status_fcm in ['enviado_fcm', 'fila_app', 'sem_token']
+        && data.criado_em is timestamp;
+    }
+
+    match /notificacoes_push/{notificacaoId} {
+      allow get: if isValidId(notificacaoId);
+      allow list: if existing().alvo_tipo in ['cliente', 'admin'];
+
+      allow create: if isValidId(notificacaoId)
+        && isValidNotificacaoPush(incoming(), notificacaoId)
+        && incoming().criado_em == request.time
+        && (
+          (incoming().tipo in ['alerta_critico_parceiro', 'comunicado_parceiros', 'transacao_alto_valor', 'falha_critica_api'] && incoming().transacao_id == '')
+          || (
+            isValidTransacaoId(incoming().transacao_id)
+            && exists(/databases/$(database)/documents/transacoes/$(incoming().transacao_id))
+          )
+        );
+
+      allow update: if isValidId(notificacaoId)
+        && isValidNotificacaoPush(incoming(), notificacaoId)
+        && incoming().id == existing().id
+        && incoming().alvo_tipo == existing().alvo_tipo
+        && incoming().codigo_usuario == existing().codigo_usuario
+        && incoming().tipo == existing().tipo
+        && incoming().transacao_id == existing().transacao_id
+        && incoming().criado_em == existing().criado_em
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'lida',
+          'status_fcm'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidPixTxid(txid) {
+      return txid is string && txid.size() >= 26 && txid.size() <= 35 && txid.matches('^[a-zA-Z0-9]{26,35}$');
+    }
+
+    function isValidPixCobranca(data, docId) {
+      return data.keys().hasAll([
+          'txid',
+          'transacao_id',
+          'codigo_usuario',
+          'valor_final',
+          'chave_pix',
+          'brcode',
+          'psp_location',
+          'provedor',
+          'status_psp',
+          'e2e_id',
+          'expiracao_segundos',
+          'criado_em',
+          'expira_em',
+          'atualizado_em'
+        ])
+        && data.keys().hasOnly([
+          'txid',
+          'transacao_id',
+          'codigo_usuario',
+          'valor_final',
+          'chave_pix',
+          'brcode',
+          'psp_location',
+          'provedor',
+          'status_psp',
+          'e2e_id',
+          'expiracao_segundos',
+          'criado_em',
+          'expira_em',
+          'atualizado_em'
+        ])
+        && isValidPixTxid(data.txid)
+        && data.txid == docId
+        && isValidTransacaoId(data.transacao_id)
+        && isValidVtxCode(data.codigo_usuario)
+        && data.valor_final is number && data.valor_final > 0 && data.valor_final <= 1500000
+        && data.chave_pix is string && data.chave_pix.size() >= 5 && data.chave_pix.size() <= 100
+        && data.brcode is string && data.brcode.size() >= 30 && data.brcode.size() <= 600
+        && data.psp_location is string && data.psp_location.size() >= 8 && data.psp_location.size() <= 200
+        && data.provedor in ['psp_externo', 'vortex_psp_integrado']
+        && data.status_psp in ['ATIVA', 'CONCLUIDA', 'REMOVIDA_PELO_USUARIO_RECEBEDOR', 'EXPIRADA']
+        && data.e2e_id is string && data.e2e_id.size() <= 80
+        && data.expiracao_segundos is int && data.expiracao_segundos >= 60 && data.expiracao_segundos <= 86400
+        && data.criado_em is timestamp
+        && data.expira_em is timestamp
+        && data.atualizado_em is timestamp;
+    }
+
+    match /pix_cobrancas/{txid} {
+      allow get: if isValidPixTxid(txid);
+      allow list: if existing().status_psp in ['ATIVA', 'CONCLUIDA', 'REMOVIDA_PELO_USUARIO_RECEBEDOR', 'EXPIRADA']
+        || existing().transacao_id >= 'TRX-';
+
+      allow create: if isValidPixTxid(txid)
+        && isValidPixCobranca(incoming(), txid)
+        && incoming().criado_em == request.time
+        && incoming().atualizado_em == request.time
+        && exists(/databases/$(database)/documents/transacoes/$(incoming().transacao_id));
+
+      allow update: if isValidPixTxid(txid)
+        && isValidPixCobranca(incoming(), txid)
+        && incoming().txid == existing().txid
+        && incoming().transacao_id == existing().transacao_id
+        && incoming().codigo_usuario == existing().codigo_usuario
+        && incoming().valor_final == existing().valor_final
+        && incoming().chave_pix == existing().chave_pix
+        && incoming().brcode == existing().brcode
+        && incoming().psp_location == existing().psp_location
+        && incoming().provedor == existing().provedor
+        && incoming().expiracao_segundos == existing().expiracao_segundos
+        && incoming().criado_em == existing().criado_em
+        && incoming().expira_em == existing().expira_em
+        && incoming().atualizado_em == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status_psp',
+          'e2e_id',
+          'atualizado_em'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidWebhookEvento(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'provedor',
+          'canal_rota',
+          'transacao_id',
+          'referencia_externa',
+          'status_anterior',
+          'status_novo',
+          'codigo_autorizacao',
+          'situacao',
+          'http_status',
+          'mensagem_erro',
+          'payload_resumo',
+          'tentativas',
+          'recebido_em',
+          'atualizado_em'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'provedor',
+          'canal_rota',
+          'transacao_id',
+          'referencia_externa',
+          'status_anterior',
+          'status_novo',
+          'codigo_autorizacao',
+          'situacao',
+          'http_status',
+          'mensagem_erro',
+          'payload_resumo',
+          'tentativas',
+          'recebido_em',
+          'atualizado_em'
+        ])
+        && isValidId(data.id)
+        && data.id == docId
+        && data.id.size() >= 8 && data.id.size() <= 64
+        && data.provedor in ['cielo', 'pix']
+        && data.canal_rota is string && data.canal_rota.size() >= 3 && data.canal_rota.size() <= 60
+        && data.transacao_id is string && data.transacao_id.size() <= 20
+        && data.referencia_externa is string && data.referencia_externa.size() <= 100
+        && data.status_anterior in ['pendente', 'aprovada', 'cancelada', 'desconhecido']
+        && data.status_novo in ['pendente', 'aprovada', 'cancelada', 'desconhecido']
+        && data.codigo_autorizacao is string && data.codigo_autorizacao.size() <= 80
+        && data.situacao in ['processado', 'idempotente', 'erro']
+        && data.http_status is int && data.http_status >= 200 && data.http_status <= 599
+        && data.mensagem_erro is string && data.mensagem_erro.size() <= 400
+        && data.payload_resumo is string && data.payload_resumo.size() <= 2000
+        && data.tentativas is int && data.tentativas >= 1 && data.tentativas <= 100
+        && data.recebido_em is timestamp
+        && data.atualizado_em is timestamp;
+    }
+
+    match /webhook_eventos/{eventoId} {
+      allow get: if isValidId(eventoId);
+      allow list: if existing().provedor in ['cielo', 'pix']
+        || existing().situacao in ['processado', 'idempotente', 'erro']
+        || existing().recebido_em >= timestamp.date(1970, 1, 1);
+
+      allow create: if isValidId(eventoId)
+        && isValidWebhookEvento(incoming(), eventoId)
+        && incoming().recebido_em == request.time
+        && incoming().atualizado_em == request.time;
+
+      allow update: if isValidId(eventoId)
+        && isValidWebhookEvento(incoming(), eventoId)
+        && incoming().id == existing().id
+        && incoming().provedor == existing().provedor
+        && incoming().canal_rota == existing().canal_rota
+        && incoming().recebido_em == existing().recebido_em
+        && incoming().atualizado_em == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'transacao_id',
+          'referencia_externa',
+          'status_anterior',
+          'status_novo',
+          'codigo_autorizacao',
+          'situacao',
+          'http_status',
+          'mensagem_erro',
+          'tentativas',
+          'atualizado_em'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidRegraAlertaParceiro(data, docId) {
+      return data.keys().hasAll([
+          'codigo_parceiro',
+          'razao_social',
+          'ativo',
+          'limite_saldo_critico',
+          'limite_volume_transacoes_critico',
+          'limite_qtd_transacoes_critico',
+          'janela_dias',
+          'canais',
+          'emails_destino',
+          'criado_em',
+          'atualizado_em'
+        ])
+        && data.keys().hasOnly([
+          'codigo_parceiro',
+          'razao_social',
+          'ativo',
+          'limite_saldo_critico',
+          'limite_volume_transacoes_critico',
+          'limite_qtd_transacoes_critico',
+          'janela_dias',
+          'canais',
+          'emails_destino',
+          'criado_em',
+          'atualizado_em'
+        ])
+        && isValidParceiroCode(data.codigo_parceiro)
+        && data.codigo_parceiro == docId
+        && data.razao_social is string && data.razao_social.size() >= 2 && data.razao_social.size() <= 120
+        && data.ativo is bool
+        && data.limite_saldo_critico is number && data.limite_saldo_critico >= 0 && data.limite_saldo_critico <= 100000000
+        && data.limite_volume_transacoes_critico is number && data.limite_volume_transacoes_critico >= 0 && data.limite_volume_transacoes_critico <= 100000000
+        && data.limite_qtd_transacoes_critico is int && data.limite_qtd_transacoes_critico >= 0 && data.limite_qtd_transacoes_critico <= 1000000
+        && data.janela_dias is int && data.janela_dias in [1, 7, 30, 90, 365]
+        && data.canais in ['email', 'push', 'ambos']
+        && data.emails_destino is string && data.emails_destino.size() <= 300
+        && data.criado_em is timestamp
+        && data.atualizado_em is timestamp;
+    }
+
+    match /regras_alertas_parceiros/{codigoParceiro} {
+      allow get: if isValidParceiroCode(codigoParceiro);
+      allow list: if isAdmin() && existing().ativo in [true, false];
+
+      allow create: if isValidParceiroCode(codigoParceiro)
+        && isAdmin()
+        && isValidRegraAlertaParceiro(incoming(), codigoParceiro)
+        && incoming().criado_em == request.time
+        && incoming().atualizado_em == request.time
+        && exists(/databases/$(database)/documents/parceiros_recebedores/$(codigoParceiro));
+
+      allow update: if isValidParceiroCode(codigoParceiro)
+        && isAdmin()
+        && isValidRegraAlertaParceiro(incoming(), codigoParceiro)
+        && incoming().codigo_parceiro == existing().codigo_parceiro
+        && incoming().criado_em == existing().criado_em
+        && incoming().atualizado_em == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'razao_social',
+          'ativo',
+          'limite_saldo_critico',
+          'limite_volume_transacoes_critico',
+          'limite_qtd_transacoes_critico',
+          'janela_dias',
+          'canais',
+          'emails_destino',
+          'atualizado_em'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidAlertaCriticoParceiro(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'chave_deduplicacao',
+          'codigo_parceiro',
+          'razao_social',
+          'tipo_gatilho',
+          'severidade',
+          'valor_saldo_atual',
+          'limite_saldo_configurado',
+          'valor_volume_atual',
+          'limite_volume_configurado',
+          'qtd_transacoes_atual',
+          'limite_qtd_configurado',
+          'janela_dias',
+          'percentual_atingido',
+          'taxa_conversao_no_momento',
+          'taxa_conversao_ajustada',
+          'canal_notificacao',
+          'emails_destino',
+          'status_email',
+          'status_push',
+          'status',
+          'acao_preventiva',
+          'tratado_por',
+          'criado_em',
+          'atualizado_em'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'chave_deduplicacao',
+          'codigo_parceiro',
+          'razao_social',
+          'tipo_gatilho',
+          'severidade',
+          'valor_saldo_atual',
+          'limite_saldo_configurado',
+          'valor_volume_atual',
+          'limite_volume_configurado',
+          'qtd_transacoes_atual',
+          'limite_qtd_configurado',
+          'janela_dias',
+          'percentual_atingido',
+          'taxa_conversao_no_momento',
+          'taxa_conversao_ajustada',
+          'canal_notificacao',
+          'emails_destino',
+          'status_email',
+          'status_push',
+          'status',
+          'acao_preventiva',
+          'tratado_por',
+          'criado_em',
+          'atualizado_em'
+        ])
+        && isValidId(data.id)
+        && data.id == docId
+        && data.id.size() >= 8 && data.id.size() <= 80
+        && data.chave_deduplicacao is string && data.chave_deduplicacao.size() >= 5 && data.chave_deduplicacao.size() <= 100
+        && isValidParceiroCode(data.codigo_parceiro)
+        && data.razao_social is string && data.razao_social.size() >= 2 && data.razao_social.size() <= 120
+        && data.tipo_gatilho in ['saldo_critico', 'volume_transacoes', 'ambos']
+        && data.severidade in ['alerta', 'critico']
+        && data.valor_saldo_atual is number && data.valor_saldo_atual >= 0 && data.valor_saldo_atual <= 1000000000
+        && data.limite_saldo_configurado is number && data.limite_saldo_configurado >= 0 && data.limite_saldo_configurado <= 100000000
+        && data.valor_volume_atual is number && data.valor_volume_atual >= 0 && data.valor_volume_atual <= 1000000000
+        && data.limite_volume_configurado is number && data.limite_volume_configurado >= 0 && data.limite_volume_configurado <= 100000000
+        && data.qtd_transacoes_atual is int && data.qtd_transacoes_atual >= 0 && data.qtd_transacoes_atual <= 10000000
+        && data.limite_qtd_configurado is int && data.limite_qtd_configurado >= 0 && data.limite_qtd_configurado <= 1000000
+        && data.janela_dias is int && data.janela_dias in [1, 7, 30, 90, 365]
+        && data.percentual_atingido is number && data.percentual_atingido >= 0 && data.percentual_atingido <= 100000
+        && data.taxa_conversao_no_momento is number && data.taxa_conversao_no_momento >= 0.1 && data.taxa_conversao_no_momento <= 1000
+        && data.taxa_conversao_ajustada is number && data.taxa_conversao_ajustada >= 0 && data.taxa_conversao_ajustada <= 1000
+        && data.canal_notificacao in ['email', 'push', 'ambos']
+        && data.emails_destino is string && data.emails_destino.size() <= 300
+        && data.status_email in ['nao_aplicavel', 'enviado', 'registrado_sem_smtp', 'erro']
+        && data.status_push in ['nao_aplicavel', 'enviado_fcm', 'fila_app', 'sem_token', 'erro']
+        && data.status in ['ativo', 'tratado', 'resolvido']
+        && data.acao_preventiva is string && data.acao_preventiva.size() <= 400
+        && data.tratado_por is string && data.tratado_por.size() <= 60
+        && data.criado_em is timestamp
+        && data.atualizado_em is timestamp;
+    }
+
+    match /alertas_criticos_parceiros/{alertaId} {
+      allow get: if isValidId(alertaId);
+      allow list: if existing().status in ['ativo', 'tratado', 'resolvido']
+        || existing().atualizado_em >= timestamp.date(1970, 1, 1);
+
+      allow create: if isValidId(alertaId)
+        && isValidAlertaCriticoParceiro(incoming(), alertaId)
+        && incoming().criado_em == request.time
+        && incoming().atualizado_em == request.time
+        && exists(/databases/$(database)/documents/parceiros_recebedores/$(incoming().codigo_parceiro));
+
+      allow update: if isValidId(alertaId)
+        && isValidAlertaCriticoParceiro(incoming(), alertaId)
+        && incoming().id == existing().id
+        && incoming().chave_deduplicacao == existing().chave_deduplicacao
+        && incoming().codigo_parceiro == existing().codigo_parceiro
+        && incoming().tipo_gatilho == existing().tipo_gatilho
+        && incoming().criado_em == existing().criado_em
+        && incoming().atualizado_em == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'severidade',
+          'valor_saldo_atual',
+          'valor_volume_atual',
+          'qtd_transacoes_atual',
+          'percentual_atingido',
+          'taxa_conversao_ajustada',
+          'status_email',
+          'status_push',
+          'status',
+          'acao_preventiva',
+          'tratado_por',
+          'atualizado_em'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidTaxaPersonalizadaParceiro(data, docId) {
+      return data.keys().hasAll([
+          'codigo_parceiro',
+          'razao_social',
+          'taxa_credito',
+          'taxa_debito',
+          'taxa_pix',
+          'taxa_conversao_pontos',
+          'nome_programa_pontos',
+          'usa_taxa_padrao',
+          'ativo',
+          'atualizado_por',
+          'criado_em',
+          'atualizado_em'
+        ])
+        && data.keys().hasOnly([
+          'codigo_parceiro',
+          'razao_social',
+          'taxa_credito',
+          'taxa_debito',
+          'taxa_pix',
+          'taxa_conversao_pontos',
+          'nome_programa_pontos',
+          'usa_taxa_padrao',
+          'ativo',
+          'atualizado_por',
+          'criado_em',
+          'atualizado_em'
+        ])
+        && isValidParceiroCode(data.codigo_parceiro)
+        && data.codigo_parceiro == docId
+        && data.razao_social is string && data.razao_social.size() >= 3 && data.razao_social.size() <= 120
+        && data.taxa_credito is number && data.taxa_credito >= 0 && data.taxa_credito <= 30
+        && data.taxa_debito is number && data.taxa_debito >= 0 && data.taxa_debito <= 30
+        && data.taxa_pix is number && data.taxa_pix >= 0 && data.taxa_pix <= 30
+        && data.taxa_conversao_pontos is number && data.taxa_conversao_pontos >= 0.1 && data.taxa_conversao_pontos <= 1000
+        && data.nome_programa_pontos is string && data.nome_programa_pontos.size() <= 80
+        && data.usa_taxa_padrao is bool
+        && data.ativo is bool
+        && data.atualizado_por is string && data.atualizado_por.size() >= 2 && data.atualizado_por.size() <= 60
+        && data.criado_em is timestamp
+        && data.atualizado_em is timestamp;
+    }
+
+    match /taxas_personalizadas/{codigoParceiro} {
+      allow get: if isValidParceiroCode(codigoParceiro);
+      allow list: if existing().codigo_parceiro >= 'PARC-'
+        || existing().atualizado_em >= timestamp.date(1970, 1, 1);
+
+      allow create: if isValidParceiroCode(codigoParceiro)
+        && isAdminPermitted('parceiros')
+        && isValidTaxaPersonalizadaParceiro(incoming(), codigoParceiro)
+        && incoming().criado_em == request.time
+        && incoming().atualizado_em == request.time
+        && (
+          exists(/databases/$(database)/documents/parceiros_recebedores/$(codigoParceiro))
+          || existsAfter(/databases/$(database)/documents/parceiros_recebedores/$(codigoParceiro))
+        );
+
+      allow update: if isValidParceiroCode(codigoParceiro)
+        && isAdminPermitted('parceiros')
+        && isValidTaxaPersonalizadaParceiro(incoming(), codigoParceiro)
+        && incoming().codigo_parceiro == existing().codigo_parceiro
+        && incoming().criado_em == existing().criado_em
+        && incoming().atualizado_em == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'razao_social',
+          'taxa_credito',
+          'taxa_debito',
+          'taxa_pix',
+          'taxa_conversao_pontos',
+          'nome_programa_pontos',
+          'usa_taxa_padrao',
+          'ativo',
+          'atualizado_por',
+          'atualizado_em'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidComunicadoGrupoParceiros(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'titulo',
+          'mensagem',
+          'canal',
+          'codigos_parceiros',
+          'qtd_parceiros',
+          'destinatarios_resumo',
+          'status_email',
+          'status_push',
+          'enviado_por',
+          'criado_em'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'titulo',
+          'mensagem',
+          'canal',
+          'codigos_parceiros',
+          'qtd_parceiros',
+          'destinatarios_resumo',
+          'status_email',
+          'status_push',
+          'enviado_por',
+          'criado_em'
+        ])
+        && isValidId(data.id)
+        && data.id == docId
+        && data.id.size() >= 8 && data.id.size() <= 64
+        && data.titulo is string && data.titulo.size() >= 3 && data.titulo.size() <= 120
+        && data.mensagem is string && data.mensagem.size() >= 5 && data.mensagem.size() <= 1000
+        && data.canal in ['email', 'push', 'ambos']
+        && data.codigos_parceiros is list
+        && data.codigos_parceiros.size() >= 1 && data.codigos_parceiros.size() <= 200
+        && isValidParceiroCode(data.codigos_parceiros[0])
+        && data.qtd_parceiros is int && data.qtd_parceiros >= 1 && data.qtd_parceiros <= 200
+        && data.qtd_parceiros == data.codigos_parceiros.size()
+        && data.destinatarios_resumo is string && data.destinatarios_resumo.size() <= 600
+        && data.status_email in ['nao_aplicavel', 'enviado', 'registrado_sem_smtp', 'erro']
+        && data.status_push in ['nao_aplicavel', 'enviado_fcm', 'fila_app', 'sem_token', 'erro']
+        && data.enviado_por is string && data.enviado_por.size() >= 2 && data.enviado_por.size() <= 60
+        && data.criado_em is timestamp;
+    }
+
+    match /comunicados_parceiros/{comunicadoId} {
+      allow get: if isValidId(comunicadoId) && isAdminPermitted('parceiros');
+      allow list: if isAdminPermitted('parceiros')
+        && (
+          existing().canal in ['email', 'push', 'ambos']
+          || existing().criado_em >= timestamp.date(1970, 1, 1)
+        );
+
+      allow create: if isValidId(comunicadoId)
+        && isAdminPermitted('parceiros')
+        && isValidComunicadoGrupoParceiros(incoming(), comunicadoId)
+        && incoming().criado_em == request.time
+        && exists(/databases/$(database)/documents/parceiros_recebedores/$(incoming().codigos_parceiros[0]));
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    function isValidErroApiIntegracao(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'provedor',
+          'origem',
+          'operacao',
+          'metodo_http',
+          'endpoint',
+          'http_status',
+          'codigo_erro',
+          'mensagem',
+          'severidade',
+          'transacao_id',
+          'txid',
+          'duracao_ms',
+          'request_resumo',
+          'response_resumo',
+          'stack_resumo',
+          'status_resolucao',
+          'resolucao_nota',
+          'resolvido_por',
+          'criado_em',
+          'atualizado_em'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'provedor',
+          'origem',
+          'operacao',
+          'metodo_http',
+          'endpoint',
+          'http_status',
+          'codigo_erro',
+          'mensagem',
+          'severidade',
+          'transacao_id',
+          'txid',
+          'duracao_ms',
+          'request_resumo',
+          'response_resumo',
+          'stack_resumo',
+          'status_resolucao',
+          'resolucao_nota',
+          'resolvido_por',
+          'criado_em',
+          'atualizado_em'
+        ])
+        && isValidId(data.id)
+        && data.id == docId
+        && data.id.size() >= 8 && data.id.size() <= 64
+        && data.provedor in ['cielo', 'pix']
+        && data.origem in ['backend_api', 'webhook', 'frontend_client']
+        && data.operacao is string && data.operacao.size() >= 2 && data.operacao.size() <= 80
+        && data.metodo_http in ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'WEBHOOK']
+        && data.endpoint is string && data.endpoint.size() >= 2 && data.endpoint.size() <= 200
+        && data.http_status is int && data.http_status >= 0 && data.http_status <= 599
+        && data.codigo_erro is string && data.codigo_erro.size() >= 1 && data.codigo_erro.size() <= 80
+        && data.mensagem is string && data.mensagem.size() >= 3 && data.mensagem.size() <= 500
+        && data.severidade in ['critico', 'alto', 'medio']
+        && data.transacao_id is string && data.transacao_id.size() <= 20
+        && data.txid is string && data.txid.size() <= 40
+        && data.duracao_ms is int && data.duracao_ms >= 0 && data.duracao_ms <= 300000
+        && data.request_resumo is string && data.request_resumo.size() <= 1500
+        && data.response_resumo is string && data.response_resumo.size() <= 1500
+        && data.stack_resumo is string && data.stack_resumo.size() <= 1500
+        && data.status_resolucao in ['aberto', 'investigando', 'resolvido']
+        && data.resolucao_nota is string && data.resolucao_nota.size() <= 400
+        && data.resolvido_por is string && data.resolvido_por.size() <= 60
+        && data.criado_em is timestamp
+        && data.atualizado_em is timestamp;
+    }
+
+    match /erros_api/{erroId} {
+      allow get: if isValidId(erroId);
+      allow list: if existing().provedor in ['cielo', 'pix']
+        || existing().criado_em >= timestamp.date(1970, 1, 1);
+
+      allow create: if isValidId(erroId)
+        && isValidErroApiIntegracao(incoming(), erroId)
+        && incoming().status_resolucao == 'aberto'
+        && incoming().criado_em == request.time
+        && incoming().atualizado_em == request.time;
+
+      allow update: if isValidId(erroId)
+        && isValidErroApiIntegracao(incoming(), erroId)
+        && incoming().id == existing().id
+        && incoming().provedor == existing().provedor
+        && incoming().origem == existing().origem
+        && incoming().operacao == existing().operacao
+        && incoming().metodo_http == existing().metodo_http
+        && incoming().endpoint == existing().endpoint
+        && incoming().http_status == existing().http_status
+        && incoming().codigo_erro == existing().codigo_erro
+        && incoming().mensagem == existing().mensagem
+        && incoming().severidade == existing().severidade
+        && incoming().transacao_id == existing().transacao_id
+        && incoming().txid == existing().txid
+        && incoming().duracao_ms == existing().duracao_ms
+        && incoming().request_resumo == existing().request_resumo
+        && incoming().response_resumo == existing().response_resumo
+        && incoming().stack_resumo == existing().stack_resumo
+        && incoming().criado_em == existing().criado_em
+        && incoming().atualizado_em == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status_resolucao',
+          'resolucao_nota',
+          'resolvido_por',
+          'atualizado_em'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidConfigPushAdmin(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'ativo',
+          'alertar_alto_valor',
+          'limite_alto_valor_brl',
+          'incluir_pendentes_alto_valor',
+          'alertar_falhas_criticas',
+          'incluir_severidade_alta',
+          'atualizado_por',
+          'atualizado_em'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ativo',
+          'alertar_alto_valor',
+          'limite_alto_valor_brl',
+          'incluir_pendentes_alto_valor',
+          'alertar_falhas_criticas',
+          'incluir_severidade_alta',
+          'atualizado_por',
+          'atualizado_em'
+        ])
+        && data.id is string && data.id == docId && data.id == 'padrao'
+        && data.ativo is bool
+        && data.alertar_alto_valor is bool
+        && data.limite_alto_valor_brl is number
+        && data.limite_alto_valor_brl >= 1
+        && data.limite_alto_valor_brl <= 10000000
+        && data.incluir_pendentes_alto_valor is bool
+        && data.alertar_falhas_criticas is bool
+        && data.incluir_severidade_alta is bool
+        && data.atualizado_por is string && data.atualizado_por.size() >= 2 && data.atualizado_por.size() <= 60
+        && data.atualizado_em is timestamp;
+    }
+
+    match /config_push_admin/{configId} {
+      allow get: if isValidId(configId) && configId == 'padrao';
+      allow list: if false;
+
+      allow create: if isValidId(configId)
+        && configId == 'padrao'
+        && isAdmin()
+        && isValidConfigPushAdmin(incoming(), configId)
+        && incoming().atualizado_em == request.time;
+
+      allow update: if isValidId(configId)
+        && configId == 'padrao'
+        && isAdmin()
+        && isValidConfigPushAdmin(incoming(), configId)
+        && incoming().id == existing().id
+        && incoming().atualizado_em == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'ativo',
+          'alertar_alto_valor',
+          'limite_alto_valor_brl',
+          'incluir_pendentes_alto_valor',
+          'alertar_falhas_criticas',
+          'incluir_severidade_alta',
+          'atualizado_por',
+          'atualizado_em'
+        ]);
+
+      allow delete: if false;
+    }
+  }
+}

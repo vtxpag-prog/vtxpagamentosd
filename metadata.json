@@ -1,0 +1,6 @@
+{
+  "name": "Vortex Pagamentos & VTXMais",
+  "description": "Sistema integrado de recebimentos via Pix, cartões, CRM e programa de pontos VTXMais.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
