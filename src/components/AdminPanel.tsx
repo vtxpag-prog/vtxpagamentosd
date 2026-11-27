@@ -29,6 +29,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
+  TrendingUp,
   UserCog,
   Users,
   Webhook,
@@ -150,6 +151,7 @@ interface AdminPanelProps {
 
 type AdminSection =
   | 'dashboard'
+  | 'recebimentos_diarios'
   | 'crm_kanban'
   | 'parceiros'
   | 'parceiros_config'
@@ -1595,6 +1597,12 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
     if (secao === 'dashboard') {
       return Boolean(gestorAtivo?.diretrizes_permissoes.includes('relatorios'));
     }
+    if (secao === 'recebimentos_diarios') {
+      return Boolean(
+        gestorAtivo?.diretrizes_permissoes.includes('relatorios') ||
+          gestorAtivo?.diretrizes_permissoes.includes('transacoes')
+      );
+    }
     if (secao === 'parceiros_config' || secao === 'alertas_criticos') {
       return Boolean(gestorAtivo?.diretrizes_permissoes.includes('parceiros'));
     }
@@ -1612,6 +1620,7 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
 
   const allNavItems: { id: AdminSection; label: string; icon: typeof Building2 }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'recebimentos_diarios', label: 'Recebimentos Diários', icon: TrendingUp },
     { id: 'crm_kanban', label: 'CRM & Kanban', icon: Kanban },
     { id: 'parceiros', label: 'A · Parceiros', icon: Building2 },
     { id: 'parceiros_config', label: 'Config. Parceiros', icon: SlidersHorizontal },
@@ -1953,6 +1962,7 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
                   transacoes={transacoes}
                   periodo={periodoDashboard}
                   onPeriodoChange={setPeriodoDashboard}
+                  showPeriodoSelector={false}
                   carregando={carregando}
                   onOpenTransacoes={(forma) => {
                     setFiltroForma(forma);
@@ -1962,6 +1972,67 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
               }
             />
           )}
+
+          {/* RECEBIMENTOS DIÁRIOS · PIX & CARTÕES (RECHARTS) */}
+          {secaoAtualValida === 'recebimentos_diarios' &&
+            podeAcessar('recebimentos_diarios') && (
+              <div className="space-y-6">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
+                      Recebimentos Diários — Pix &amp; Cartões
+                    </h1>
+                    <p className="text-sm text-slate-600">
+                      Acompanhe o volume diário de recebimentos via Pix, cartão de
+                      crédito e débito para análise rápida do desempenho financeiro.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFiltroForma('todas');
+                        setSecaoAtiva('transacoes');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <ReceiptText className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Ver extrato completo</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={transacoes.length === 0}
+                      onClick={() =>
+                        exportarTransacoesCsv(
+                          transacoes,
+                          `recebimentos-diarios-vortex-${new Date()
+                            .toISOString()
+                            .slice(0, 10)}.csv`
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Exportar CSV</span>
+                    </button>
+                  </div>
+                </div>
+
+                <AdminDailyPaymentsDashboard
+                  transacoes={transacoes}
+                  periodo={periodoDashboard}
+                  onPeriodoChange={setPeriodoDashboard}
+                  showPeriodoSelector
+                  showDailyTable
+                  carregando={carregando}
+                  onOpenTransacoes={(forma) => {
+                    setFiltroForma(forma);
+                    setSecaoAtiva('transacoes');
+                  }}
+                />
+              </div>
+            )}
 
           {/* CRM INTERNO & KANBAN COMERCIAL */}
           {secaoAtualValida === 'crm_kanban' && podeAcessar('crm_kanban') && (
@@ -3186,6 +3257,7 @@ export function AdminPanel({ onBackToHome }: AdminPanelProps) {
                 onPeriodoChange={(next) =>
                   setPeriodoRelatorio(next === '90d' ? '30d' : next)
                 }
+                showPeriodoSelector={false}
                 carregando={carregando}
                 onOpenTransacoes={(forma) => {
                   setFiltroForma(forma);
